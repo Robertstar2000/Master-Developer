@@ -1,0 +1,93 @@
+import {STAGES,current,goodUrl} from './engine.mjs';
+const heading=id=>STAGES.find(x=>x.id===id)?.name??id;
+const root='wiki:project';
+export function hydrate(state){
+ state.wiki??={notes:[],files:[]};
+ state.wiki.notes??=[];state.wiki.files??=[];
+ state.sources.forEach(x=>{x.id??=crypto.randomUUID();x.stage??='research';});
+ for(const r of state.records){
+  if(r.stage==='brief'){r.briefRef=r.id;r.briefSnapshot??=null;}
+  else if(!r.briefRef){
+   const visited=new Set();let p=state.records.find(q=>q.id===r.from);
+   while(p&&p.stage!=='brief'&&!visited.has(p.id)){visited.add(p.id);p=state.records.find(q=>q.id===p.from);}
+   if(p?.stage==='brief')r.briefRef=p.id;
+  }
+  if(!('supersedes' in r))r.supersedes=state.records.find(p=>p.stage===r.stage&&p.rev===r.rev-1)?.id??null;
+ }
+ const b=current(state,'brief');
+ if(b&&!b.briefSnapshot&&state.brief)b.briefSnapshot=structuredClone(state.brief);
+ return state;
+}
+export function graph(state){
+ const nodes=[],edges=[],seen=new Set();
+ const n=(id,kind,title,body='',status='',stage='')=>{if(!seen.has(id)){seen.add(id);nodes.push({id,kind,title,body,status,stage});}};
+ const e=(from,rel,to)=>{if(seen.has(from)&&seen.has(to)&&from!==to&&!edges.some(x=>x.from===from&&x.to===to&&x.rel===rel))edges.push({from,rel,to});};
+ n(root,'project',state.brief?.title||'New project',state.brief?.goal||'');
+ for(const x of STAGES)n('stage:'+x.id,'stage',x.name,x.prompt,current(state,x.id)?.status||'not started',x.id);
+ for(const x of state.records)n(x.id,x.stage==='brief'?'brief':'handoff',heading(x.stage)+' r'+x.rev,x.body,x.status,x.stage);
+ for(const x of state.sources)n(x.id,'evidence',x.title,x.note,x.kind,x.stage);
+ for(const x of state.blockers)n(x.id,'blocker',x.title,x.evidence,x.status,x.stage);
+ for(const x of state.trials)n(x.id,'trial',x.hypothesis,x.method+'\nSource: '+x.source,x.pass?'candidate passed recorded checks':'baseline retained','science');
+ for(const x of state.tasks)n(x.id,'task',x.title,x.source,x.status,'review');
+ for(const x of state.wiki.notes)n(x.id,'note',x.title+' r'+x.rev,x.body,'saved',x.stage);
+ for(const x of state.wiki.files)n(x.id,'file',x.name,x.summary,'saved',x.stage);
+ for(const x of STAGES){
+  const a='stage:'+x.id, r=current(state,x.id), b=current(state,'brief');e(root,'contains',a);
+  if(r)e(a,'current_revision',r.id);
+  if(b&&x.id!=='brief')e(a,'uses_current_brief',b.id);
+ }
+ for(const x of state.records){e('stage:'+x.stage,'produced',x.id);e(x.id,'derived_from',x.from);if(x.briefRef!==x.from)e(x.id,'uses_brief',x.briefRef);e(x.id,'supersedes',x.supersedes);for(const id of (x.wikiRefs||[]))e(x.id,'references',id);}
+ for(const x of state.sources)e('stage:'+(x.stage||'research'),'has_evidence',x.id);
+ for(const x of state.wiki.notes){e('stage:'+x.stage,'documents',x.id);e(x.id,'supersedes',x.supersedes);}
+ for(const x of state.wiki.files)e('stage:'+x.stage,'has_file',x.id);
+ for(const x of state.blockers){e(x.id,'blocks','stage:'+x.stage);if(x.resolution){e(x.resolution.trialId,'resolves',x.id);e(x.resolution.trialId,'corrects','stage:'+x.resolution.from);}}
+ for(const x of state.trials)e(x.id,'tests',x.blocker);
+ for(const x of state.tasks){e('stage:review','tracks',x.id);e(x.id,'depends_on',x.depends);}
+ return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
+}
+export function stageContext(state,s){
+ const b=current(state,'brief'),record=current(state,s),i=STAGES.findIndex(x=>x.id===s);
+ const previous=i>0?current(state,STAGES[i-1].id):null;
+ const relevant=[
+  ...state.sources,
+  ...state.wiki.notes.filter(x=>x.stage===s||x.stage==='brief'||x.stage==='all'),
+  ...state.wiki.files.filter(x=>x.stage===s||x.stage==='brief'||x.stage==='all')
+ ];
+ const pinned=record?.briefRef?state.records.find(x=>x.id===record.briefRef):null;
+ return {brief:b,pinned,previous,record,relevant};
+}
+export function addNote(state,{title,body,stage,base}){
+ if(!title?.trim()||!body?.trim())throw Error('A wiki page needs a title and content.');
+ const old=state.wiki.notes.find(x=>x.id===base);
+ const page={id:crypto.randomUUID(),title:title.trim(),body:body.trim(),stage,rev:(old?.rev??0)+1,supersedes:old?.id??null,at:new Date().toISOString()};
+ state.wiki.notes.push(page);return page;
+}
+export function wikiMarkdown(state){
+ const g=graph(state);
+ return ['# '+(state.brief?.title||'New project'),'',
+   '## Artifact index',...g.nodes.filter(x=>!['stage','project'].includes(x.kind)).flatMap(x=>['','### '+x.title,'ID: '+x.id+' · '+x.kind+' · '+x.status,x.body]),'','## Links',...g.edges.map(x=>'- '+x.from+' '+x.rel+' '+x.to)].join('\n');
+}
+export function cleanImport(input){
+ const state=input?.format==='DesignLoopWorkspace/2'?input.state:input;
+ const string=(x,m=20000)=>typeof x==='string'&&x.length<=m;
+ const id=x=>string(x,140)&&/^[\w:-]+$/.test(x);
+ const stage=x=>STAGES.some(s=>s.id===x);
+ if(!state||!id(state.id)||![1,2].includes(state.schema)||!stage(state.focus)||!state.active||Array.isArray(state.active)||
+    !['records','sources','blockers','trials','tasks','events'].every(k=>Array.isArray(state[k])&&state[k].length<=1200))throw Error('That file is not a valid Design Loop workspace backup.');
+ if(state.brief&&(!string(state.brief.title,400)||!string(state.brief.goal)||!string(state.brief.acceptance)))throw Error('The design brief in this backup is invalid.');
+ if(state.records.some(r=>!r||!id(r.id)||!stage(r.stage)||!string(r.body,50000)||!string(r.author,400)||!Number.isInteger(r.rev)||r.rev<1||
+    !['draft','approved','stale'].includes(r.status)||(r.status==='approved'&&(!string(r.review?.reviewer,400)||!string(r.review?.evidence)))))throw Error('One or more handoff revisions are invalid.');
+ if(new Set(state.records.map(x=>x.id)).size!==state.records.length||Object.entries(state.active).some(([k,v])=>!stage(k)||!state.records.some(r=>r.id===v&&r.stage===k)))throw Error('The backup contains invalid stage links.');
+ const schemaRows={
+  sources:r=>r&&string(r.title,1500)&&string(r.note,30000)&&string(r.kind,100)&&(!r.url||goodUrl(r.url))&&(!r.id||id(r.id)),
+  blockers:r=>r&&id(r.id)&&string(r.title,600)&&string(r.evidence,15000)&&stage(r.stage)&&['open','candidate','closed'].includes(r.status),
+  trials:r=>r&&id(r.id)&&id(r.blocker)&&string(r.hypothesis,600)&&string(r.method,15000)&&string(r.at,50)&&string(r.source,1000)&&Number.isFinite(r.gain),
+  tasks:r=>r&&id(r.id)&&string(r.title,600)&&string(r.source,4000)&&string(r.status,50),
+  events:r=>r&&string(r.at,100)&&string(r.message,3000)
+ };
+ if(Object.entries(schemaRows).some(([k,v])=>state[k].some(r=>!v(r))))throw Error('The backup contains malformed evidence, tasks, or history.');
+ if(state.wiki&&(!Array.isArray(state.wiki.notes)||!Array.isArray(state.wiki.files)||state.wiki.notes.length>300||state.wiki.files.length>30||
+  state.wiki.notes.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.body,15000)||!Number.isInteger(x.rev)||!stage(x.stage)&&x.stage!=='all')||
+  state.wiki.files.some(x=>!x||!id(x.id)||!string(x.name,300)||!string(x.summary,2000)||!string(x.data,360000)||!/^[A-Za-z0-9+/]*={0,2}$/.test(x.data)||!stage(x.stage)&&x.stage!=='all')))throw Error('The attached wiki entries are invalid.');
+ return hydrate(structuredClone(state));
+}

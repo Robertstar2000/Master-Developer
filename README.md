@@ -10,3 +10,10 @@ This is a first integration, not a rehost of production databases, account servi
 Approved handoffs point at the precise prior revision. The draft author and reviewer are recorded as declarations. Science trial promotion requires evidence, units, an improvement threshold above the noise floor, scope and regression checks, and an independent/held-out result. A person accepts the candidate. A correction leaves old revisions in history, and marks affected stages stale. Browser storage is not a cryptographic ledger or independent review system.
 
 Run `node --test tests/workflow.test.mjs`. No build step is required for the static dist. Code and definitions taken from the linked user-supplied repositories remain attributable to their owners; no extra redistribution license is asserted.
+
+## Project knowledge
+Save a design brief to open Research immediately. Drafting can begin on a saved predecessor; formal approval remains a separate gate. Every draft pins the brief and preceding revision it used. A changed upstream revision stales downstream work without deleting its history.
+
+Project context travels with Research, Development, Engineering, trials, and Delivery. The wiki stores versioned notes and small file artifacts, and links documents to stages, revisions, sources, blockers, trial outcomes, and tasks. The graph and Markdown wiki are exportable. Use workspace backup and restore to transfer the whole project between browsers or devices. No project records are written to the server, and anyone who has your unencrypted backup can read it.
+
+Projects are stored in IndexedDB, with a localStorage mirror of the most recent workspace. Old-format projects in the current browser are carried forward. This cannot recover text that was never saved or data cleared from a different browser or app.

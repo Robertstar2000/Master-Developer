@@ -6,7 +6,7 @@ export const STAGES=[
 {id:'review',name:'Review & delivery',team:'PM Accelerator',out:'Release decision',prompt:'Check acceptance criteria, blockers and source links. Draft the timeline and handoff. The operator decides what is approved.'}
 ];
 export const KEY='design-loop-workbench-v1';
-export const empty=()=>({schema:1,id:crypto.randomUUID(),brief:null,records:[],active:{},sources:[],blockers:[],trials:[],checks:[],tasks:[],events:[],focus:'brief'});
+export const empty=()=>({schema:2,wiki:{notes:[],files:[]},id:crypto.randomUUID(),brief:null,records:[],active:{},sources:[],blockers:[],trials:[],checks:[],tasks:[],events:[],focus:'brief'});
 const stageIndex=s=>STAGES.findIndex(x=>x.id===s);
 const stamp=()=>new Date().toISOString();
 const uid=()=>crypto.randomUUID();
@@ -29,14 +29,21 @@ export function invalidate(state,from,reason){
  }
  state.focus=from;note(state,`Backtrack to ${STAGES[n].name}: ${reason}`);
 }
+export function canDraft(state,s){
+ const n=stageIndex(s);if(n===0)return true;if(n<1)return false;
+ const previous=current(state,STAGES[n-1].id), brief=current(state,'brief');
+ return Boolean(brief && ['draft','approved'].includes(brief.status) && previous && ['draft','approved'].includes(previous.status));
+}
 export function save(state,s,body,author='Operator'){
- if(!canStart(state,s))throw Error('Approve the preceding handoff first.');
+ if(!canDraft(state,s))throw Error('Save a usable preceding handoff first.');
  if(!body.trim())throw Error('Write the deliverable before saving.');
  const old=current(state,s);
- if(old?.status==='approved')invalidate(state,s,'An approved handoff is being revised.');
+ if(old)invalidate(state,s,'A handoff revision was saved; revisit its downstream outputs.');
  const n=stageIndex(s);
  const p=n>0 ? current(state,STAGES[n-1].id) : null;
- const rec={id:uid(),stage:s,rev:state.records.filter(r=>r.stage===s).length+1,body:body.trim(),author:author.trim()||'Operator',from:p?.id??null,status:'draft',at:stamp()};
+ const id=uid(), b=current(state,'brief');
+ const refs=[...(state.sources||[]),...(state.wiki?.notes||[]),...(state.wiki?.files||[])].filter(x=>x.id&&(state.sources.includes(x)||[s,'all','brief'].includes(x.stage))).map(x=>x.id);
+ const rec={id,stage:s,rev:state.records.filter(r=>r.stage===s).length+1,body:body.trim(),author:author.trim()||'Operator',from:p?.id??null,briefRef:s==='brief'?id:b?.id??null,supersedes:old?.id??null,wikiRefs:refs,status:'draft',at:stamp()};
  state.records.push(rec);state.active[s]=rec.id;note(state,`${s} draft r${rec.rev} saved`);return rec;
 }
 export function approve(state,s,reviewer,evidence){
@@ -46,7 +53,7 @@ export function approve(state,s,reviewer,evidence){
  if(reviewer.trim().toLowerCase()===r.author.trim().toLowerCase())throw Error('Use a different reviewer from the draft author.');
  if(s==='review' && state.blockers.some(b=>b.status!=='closed'))throw Error('Resolve all blockers before approving release.');
  const i=stageIndex(s);
- if(i>0 && current(state,STAGES[i-1].id).id!==r.from)throw Error('This draft used an older upstream revision; regenerate it.');
+ if(i>0 && (current(state,STAGES[i-1].id).id!==r.from||current(state,'brief')?.id!==r.briefRef))throw Error('This draft used an older brief or upstream revision; regenerate it.');
  r.review={reviewer:reviewer.trim(),evidence:evidence.trim(),at:stamp()};r.status='approved';
  note(state,`${s} r${r.rev} approved by ${reviewer.trim()}`);return STAGES[i+1]?.id??s;
 }
