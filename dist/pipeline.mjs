@@ -1,3 +1,4 @@
+import {MODEL_TASKS,stageDraftMarkdown} from './stage-model.mjs';
 import {goodUrl} from './engine.mjs';
 const cut=(v,n=2400)=>typeof v==='string'?v.trim().slice(0,n):'';
 const clip=(x,n)=>cut(x,n);
@@ -113,6 +114,7 @@ export function planDelivery(r,c){
   row('P06','Review measured results and disposition the release',['P05'],'Not started','Independent acceptance required',reqs)
  ];
  return {id:r.id+':planning',basedOn:h?.id??null,stageResults:[{name:'Work breakdown and dependencies',status:'Generated',evidence:'Predecessors and requirement links assigned in P01–P06.'},{name:'Risk and decision register',status:'Generated',evidence:issues.length+' unresolved engineering blocker(s) and '+(h?.candidates??[]).length+' research candidate(s) logged.'},{name:'Execution readiness check',status:human?'Blocked':'Draft checked',evidence:human?'No approved geometry for build.':'Draft engineering package present; build and test authorization still required.'}],
+  modelAdvice:Object.entries(p.modelDrafts??{}).filter(([key,v])=>Object.hasOwn(MODEL_TASKS,key)&&v?.status==='draft').map(([stage,v])=>({stage,proposedCheck:v.nextCheck,citations:v.citations})),
   tasks,issues,sequence:tasks.map(x=>x.id),schedule:'Dependencies only. Dates and durations are not assumed.',actions:'No people were assigned externally, purchases made, physical tests performed, or releases authorized.'};
 }
 const outList=(a)=>a.length?a.join('\n'):'None recorded.';
@@ -123,6 +125,7 @@ export function pipelineFiles(p={}){
  const refs=h.sources.map(s=>'- ['+s.id+'] '+(s.url?'['+s.title+']('+s.url+')':s.title)+' — '+s.note);
  const photos=h.images.map(a=>'- '+(a.url?'['+a.title+']('+a.url+')':a.title)+' ['+a.source+'] — '+a.caption);
  return [
+  ...(p.modelDrafts&&Object.keys(p.modelDrafts).length?[['05-qwen-stage-drafts.md',stageDraftMarkdown(p)]]:[]),
   ['01-research-requirements.md','# Research requirements · Brief r'+h.revision+'\n\n'+h.rule+'\n\n'+(h.selection?h.selection.status+'\n\n'+outList(h.selection.lanes.map(v=>'- '+v.name+': '+v.accepted+' selected from '+v.seen+' · '+v.status))+'\n\n':'')+outList(table)+'\n\n## Images and drawings\n\n'+outList(photos)+'\n\n## Sources\n\n'+outList(refs)],
   ...(o?[['02-objectives.md','# Prioritized objectives\n\n'+o.method+'\n\n[Method reference]('+o.source.url+')\n\n'+o.scoring+'\n\n'+outList(o.selected.map(y=>'- '+y.rank+'. '+y.label+': '+y.outcome+' ('+y.requirements.join(', ')+')'))+'\n\n## Pruning record\n\n'+outList(o.candidates.map(y=>'- '+y.label+' · '+(y.score??'pruned')+' · '+y.reason))]]:[]),
   ...(e?[['03-engineering-handoff.json',JSON.stringify(e,null,2)]]:[]),
@@ -138,5 +141,6 @@ export function validatePipeline(p){
  if(p.research&&(!id(p.research)||!arrays(p.research,['requirements','sources','images'])))throw Error('Invalid cited requirements in backup.');
  if(p.objectives&&(!id(p.objectives)||!arrays(p.objectives,['roots','candidates','selected'])||p.objectives.selected.some(x=>!Array.isArray(x.requirements))))throw Error('Invalid objective record in backup.');
  if(p.engineering&&(!id(p.engineering)||!arrays(p.engineering,['targets','controls','candidates','images','sources'])))throw Error('Invalid engineering handoff in backup.');
+ if(p.modelDrafts&&(!p.modelDrafts||typeof p.modelDrafts!=='object'||Array.isArray(p.modelDrafts)||Object.entries(p.modelDrafts).some(([k,v])=>!Object.hasOwn(MODEL_TASKS,k)||!v||!['draft','skipped'].includes(v.status)||(v.status==='draft'?typeof v.analysis!=='string'||v.analysis.length>550||typeof v.nextCheck!=='string'||v.nextCheck.length>360||!Array.isArray(v.references)||v.references.length>5||v.references.some(x=>!x||typeof x.id!=='string'||typeof x.title!=='string')||!Array.isArray(v.citations):typeof v.reason!=='string'||v.reason.length>250))))throw Error('Invalid model stage suggestions in backup.');
  if(p.planning&&(!id(p.planning)||!arrays(p.planning,['stageResults','tasks','issues'])||p.planning.tasks.some(x=>!Array.isArray(x.after))))throw Error('Invalid planning record in backup.');
 }

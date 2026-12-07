@@ -199,19 +199,25 @@ returned or whether a provider was unavailable, and continues to the
 engineering and planning stages using the evidence it actually has.
 These checks do not establish approval, applicability or physical results.
 
-### Evidence brief drafting
+### Qwen across the design loop
 
-Research fills the **Evidence brief** after source selection. Under
-**Research → Evidence brief automation**, connect a limited-spend replacement
-OpenRouter key and authorize the described context sharing. The key never
-enters project state or exports; it is held only in the active tab and
-must be re-entered after reload. Disconnect to clear it and cancel pending
-inference from the tab. Approved runs use Qwen4 automatically while connected;
-completed research can be drafted again without repeating engineering.
+Enter a limited-spend OpenRouter key under **Model setup**, before the design
+brief, and allow bounded context sharing for that workspace. The key never
+enters project state or exports. It lives only in the active tab; disconnect
+or reload to clear it. Approved runs use the configured Qwen4 model for:
 
-The model sees the approved objective, a capped set of selected requirements
-and cited records, and relevant wiki/graph context. OpenRouter and its
-model provider receive that bounded prompt. If disconnected or a request
-fails, the Workbench retains a labeled source-only draft, not a substitute
-model. A manually saved brief is never overwritten. Suggestions are never
-counted as evidence of a passed engineering check.
+- Cited evidence synthesis.
+- Comparing viable objectives and describing what evidence would change the choice.
+- Drafting engineering interface and inspection checks from the candidate or missing inputs.
+- Proposing a next check for design blockers and forming a falsifiable hypothesis if the loop reaches Science.
+- Drafting delivery risk mitigations and evidence needed for the next handoff.
+
+There are at most six automatic model requests per run. Each uses approved
+brief excerpts, relevant citations and wiki/graph excerpts, and selected
+upstream drafts or screening results. Stage suggestions are visible while
+reviewing runs and in the ZIP. Previous suggestions are passed forward
+as drafts, not as independent evidence; engineering handoff and planning
+retain the applicable suggested checks. No text can approve, fabricate, or
+modify geometry, requirements, scores, or recorded test results. CAD and
+numeric checks remain deterministic. Without a key or when a request fails,
+the deterministic workflow continues without switching models.

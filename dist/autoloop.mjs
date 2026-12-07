@@ -200,6 +200,7 @@ export function advance(s){
  case 'handoff':{
   const h=engineeringHandoff(r.pipeline.research,r.pipeline.objectives);
   if(r.evidenceBrief){h.evidenceDraft={status:r.evidenceBrief.status,primary:r.evidenceBrief.primary??null,contextRefs:r.evidenceBrief.contextRefs??[],proposedCheck:r.evidenceBrief.proposal??null};}
+  if(r.pipeline.modelDrafts?.objectives?.status==='draft')h.objectiveAdvice=r.pipeline.modelDrafts.objectives;
   r.pipeline.engineering=h;
   log(r,'handoff','Passed objectives and requirements to Engineering',h.controls.length+' controlling brief requirements, '+h.candidates.length+' advisory research candidates, '+h.images.length+' visual references.');
   r.phase='concept';break;

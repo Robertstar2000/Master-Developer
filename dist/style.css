@@ -13,3 +13,8 @@
 .loop-comparison{display:block;max-width:38rem;width:100%;color:#274b43;margin:1rem auto}
 .research-result{display:flex;gap:.75rem;align-items:flex-start;overflow-wrap:anywhere}.research-thumb{width:min(32%,8rem);max-height:8rem;object-fit:contain;border-radius:.35rem;background:#eef2ef}.research-result>div{min-width:0}
 .pipeline-block{margin:.65rem 0}.pipeline-block>summary{cursor:pointer;font-weight:650}.pipeline-block .badge{white-space:normal}.pipeline-block ul{overflow-wrap:anywhere}
+
+#model-setup { margin: 0 0 1rem; }
+#model-setup input[type=password] { max-width: 32rem; }
+#model-setup .model-consent { display:flex; align-items:flex-start; gap:.55rem; margin:.55rem 0 .8rem; }
+#model-setup .model-consent input { flex:none; width:auto; margin:.25rem 0 0; }

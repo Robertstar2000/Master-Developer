@@ -27,3 +27,10 @@ test('no outgoing calls without a credential and no alternate model accepted',as
 test('provider errors cannot echo a supplied key or other response text',async()=>{
  await assert.rejects(openRouterDraft({key:dummy,prompt:'text',fetcher:async()=>({ok:false,status:401,text:async()=>dummy})}),{message:'OpenRouter rejected the key (401).'});
 });
+test('credential-shaped strings embedded in selected context are redacted',async()=>{
+ await openRouterDraft({key:dummy,prompt:'Recorded email included '+dummy,fetcher:async(_url,req)=>{
+  assert.match(req.body,/redacted credential/);
+  assert.ok(!req.body.includes(dummy));
+  return {ok:true,json:async()=>({choices:[{message:{content:'{}'}}]})};
+ }});
+});
