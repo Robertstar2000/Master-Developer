@@ -1,3 +1,4 @@
+import {stageGuidance} from './guidance.mjs';
 import {STAGES,current,goodUrl,dependencies} from './engine.mjs';
 import {studioGraph,validateStudio} from './studio.mjs';
 const heading=id=>STAGES.find(x=>x.id===id)?.name??id;
@@ -59,7 +60,7 @@ export function stageContext(state,s){
  return {brief:b,pinned,previous,record,relevant};
 }
 export function projectPack(state,focus,{withFiles=true}={}){
- return {format:'DesignLoopStagePack/1',stage:focus,projectId:state.id,brief:state.brief,
+ return {format:'DesignLoopStagePack/1',stage:focus,projectId:state.id,brief:state.brief,processGuidance:stageGuidance(focus),
   warning:'Context includes drafts, superseded artifacts and downstream feedback. Preserve statuses. No evidence or approval is implied by a link.',
   graph:graph(state),pinnedInputs:current(state,focus)?.context??null,
   stageOutputs:state.records,events:state.events,

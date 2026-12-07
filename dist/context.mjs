@@ -1,3 +1,4 @@
+import {stageGuidance} from './guidance.mjs';
 import {current,STAGES} from './engine.mjs';
 import {graph} from './wiki.mjs';
 const clean=s=>String(s??'');
@@ -25,7 +26,7 @@ export function boundedHandoff(state,stage,query,max=12000){
  const copy=r=>r?{id:r.id,rev:r.rev,status:r.status,stage:r.stage,body:clip(r.body,380)}:null;
  const brief=current(state,'brief'),previous=current(state,STAGES[STAGES.indexOf(spec)-1]?.id);
  const latestChanges=(state.studio?.changes||[]).slice(-2).map(x=>({id:x.id,title:clip(x.title,100),body:clip(x.body,200),stage:x.stage}));
- const seed={stage,goal:spec.prompt,brief:copy(brief),previous:copy(previous),changes:latestChanges,evidence:[],omitted:0};
+ const seed={stage,goal:spec.prompt,processGuidance:stageGuidance(stage),brief:copy(brief),previous:copy(previous),changes:latestChanges,evidence:[],omitted:0};
  const encode=()=>JSON.stringify(seed);
  const candidates=searchContext(state,query||state.brief?.goal,Infinity).filter(x=>x.id!==brief?.id&&x.id!==previous?.id);
  for(const x of candidates){

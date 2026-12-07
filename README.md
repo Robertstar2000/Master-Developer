@@ -97,3 +97,12 @@ This is the combined no-login test application, not a drop-in replacement for
 AWS/Firebase/Stripe, real-time multi-user sharing, original paid integrations,
 or the upstream full AI orchestration stacks. Vendor attribution and license
 for polygon triangulation are in `dist/EARCUT-LICENSE`.
+
+### Process guide
+
+The **Process guide** tab combines two playbooks: evidence-first software
+development and project-management reporting. Each stage provides a short
+checklist, and stage context exports and both AI handoff paths carry
+stage-specific guidance. The guide treats bracketed example settings as examples
+rather than project configuration. It does not turn on schedulers, integrations,
+external messages, repository writes, merges, or production changes.
