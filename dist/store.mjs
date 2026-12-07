@@ -11,6 +11,7 @@ function db(){
  });return live;
 }
 const indexKey=KEY+'-index';
+const workspaceKey=id=>KEY+'-workspace:'+id;
 function read(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}}
 export function localSnapshot(){const s=read(KEY);return s?.id&&s?.records?hydrate(s):null;}
 export function localProjects(){return read(indexKey)||{};}
@@ -28,7 +29,7 @@ export async function persist(s){
    const tx=d.transaction(STORE,'readwrite');const o=tx.objectStore(STORE);o.put(snapshot,s.id);o.put(s.id,'@active');
    tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);
   });return 'IndexedDB';
- }catch{if(ls)return 'browser storage';throw Error('Browser storage could not save this project. Export a backup before you leave.');}
+ }catch{if(ls){try{localStorage.setItem(workspaceKey(s.id),JSON.stringify(snapshot));}catch{}return 'browser storage';}throw Error('Browser storage could not save this project. Export a backup before you leave.');}
 }
 export async function load(id=null){
  try{
@@ -38,7 +39,7 @@ export async function load(id=null){
   const x=selected&&await get(selected);
   if(x?.records)return hydrate(x);
  }catch{}
- const s=localSnapshot();return !id||id===s?.id?s:null;
+ const s=localSnapshot();if(!id||id===s?.id)return s;const x=read(workspaceKey(id));return x?.records?hydrate(x):null;
 }
 export async function projects(){
  try{

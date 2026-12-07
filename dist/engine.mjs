@@ -23,6 +23,7 @@ export function canStart(state,s){
 }
 export function invalidate(state,from,reason){
  const n=stageIndex(from);
+ if(n<0)throw Error('Choose a valid stage to reopen.');
  for(const s of STAGES.slice(n)){
   const r=current(state,s.id);
   if(r && r.status!=='stale'){r.status='stale';r.staleReason=reason;}
@@ -37,6 +38,7 @@ export function canDraft(state,s){
 export function pinnedContext(state){
  const headSet=new Set(Object.values(state.active));
  const refs=[
+  ...Object.entries(state.studio||{}).flatMap(([kind,items])=>items.map(x=>({id:x.id,kind,stage:x.stage,status:x.status||x.result||'recorded',version:x.rev}))),
   ...state.records.map(x=>({id:x.id,kind:'handoff',version:x.rev,stage:x.stage,status:x.status,current:headSet.has(x.id)})),
   ...state.sources.map(x=>({id:x.id,kind:'evidence',status:x.kind,stage:x.stage})),
   ...(state.wiki?.notes||[]).map(x=>({id:x.id,kind:'note',version:x.rev,stage:x.stage})),
@@ -65,6 +67,7 @@ export function approve(state,s,reviewer,evidence){
  if(!r || r.status!=='draft' || !canStart(state,s))throw Error('Save a current draft before approving.');
  if(!reviewer.trim()||!evidence.trim())throw Error('Enter the reviewer and the evidence used to make the decision.');
  if(reviewer.trim().toLowerCase()===r.author.trim().toLowerCase())throw Error('Use a different reviewer from the draft author.');
+ if(s==='review'){const rs=state.studio?.requirements||[],old=new Set(rs.map(x=>x.supersedes));if(rs.some(x=>x.priority==='must'&&!old.has(x.id)&&(state.studio?.verification||[]).filter(v=>v.requirement===x.id).at(-1)?.result!=='pass'))throw Error('Record a passing verification for every current must requirement before approval.');}
  if(s==='review' && state.blockers.some(b=>b.status!=='closed'))throw Error('Resolve all blockers before approving release.');
  const i=stageIndex(s);
  if(i>0 && (current(state,STAGES[i-1].id).id!==r.from||current(state,'brief')?.id!==r.briefRef))throw Error('This draft used an older brief or upstream revision; regenerate it.');
@@ -102,12 +105,13 @@ export function acceptTrial(state,trialId,reviewer,from){
  if(stageIndex(from)<0||stageIndex(from)>stageIndex(b.stage))throw Error('Return to the affected stage or an earlier one.');
  b.status='closed';b.resolution={trialId,reviewer:reviewer.trim(),from,at:stamp()};invalidate(state,from,`Reviewed trial for ${b.title}; regenerate dependent handoffs.`);
 }
+export const dependencies=t=>Array.isArray(t.dependsOn)?t.dependsOn:(t.depends?[t.depends]:[]);
 export function scoreRisk(t,all,day=new Date().toISOString().slice(0,10)){
  const d=s=>Date.parse(s+'T00:00:00Z');
  if(t.status==='done')return {score:0,reasons:[]};
  const late=t.due && d(day)-d(t.due)>=86400000*2;
  const silent=t.last && d(day)-d(t.last)>=86400000*5;
- const waiting=t.status==='blocked'||all.some(o=>o.id===t.depends && o.status!=='done');
+ const waiting=t.status==='blocked'||all.some(o=>dependencies(t).includes(o.id) && o.status!=='done');
  const overload=t.owner && all.filter(o=>o.owner===t.owner&&o.status!=='done').length>=4;
  const reasons=[];let score=0;
  for(const [b,n,s] of [[late,40,'late ≥2 days'],[silent,20,'silent ≥5 days'],[waiting,20,'blocked'],[overload,20,'owner has ≥4 open tasks']])if(b){score+=n;reasons.push(s);}
@@ -120,7 +124,7 @@ export function criticalPath(tasks){
   if(memo.has(id))return memo.get(id);
   if(visiting.has(id)||!by.has(id))throw Error('Invalid dependency chain.');
   visiting.add(id);const t=by.get(id);
-  const prior=t.depends?f(t.depends):{days:0,ids:[]};
+  const prior=dependencies(t).map(f).sort((a,b)=>b.days-a.days)[0]??{days:0,ids:[]};
   const r={days:prior.days+Number(t.duration),ids:[...prior.ids,id]};memo.set(id,r);visiting.delete(id);return r;
  }
  return tasks.map(t=>f(t.id)).sort((a,b)=>b.days-a.days)[0]??null;

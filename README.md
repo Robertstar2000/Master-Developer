@@ -29,3 +29,71 @@ The supplied PM reference informed source-tagged tasks and draft-only reports.
 The supplied experimental iteration diagram informed baseline retention, matched
 comparisons, explicit review gates and recorded loopbacks. The workbench does
 not implement that diagram's background execution or automatic code changes.
+
+## Workbench Studio
+
+Open **Project tools**. The engineering panel includes revisioned requirements,
+verification, trade studies, decision records, three-view plate drawings, and
+engineering documents. Save any number of design document revisions up to the
+workspace register limit. Each one pins its exact requirement, verification,
+drawing, trade, decision and risk inputs. "Pass recorded" means entered by a
+reviewer, not certified by the Workbench.
+
+- **Engineering drawings:** rectangular plates with up to 16 circular through
+  holes. The same validated parameters generate a dimensioned third-angle SVG
+  sheet, editable millimetre DXF line/circle geometry, and a watertight STL.
+  The DXF uses annotated rather than associative dimensions. STL is a faceted
+  mesh with a millimetre convention, not a licensed material or tolerance claim.
+  The SVG is a sheet suitable for printing to PDF. Slot features, threads,
+  formed parts, stress analysis, and assemblies are not generated.
+- **Design documents:** editable Word and Markdown, print-ready HTML, and a
+  consolidated review ZIP in **Project tools → Overview**.
+- **Planning:** source-backed task CSV import, multiple dependencies, critical
+  path, a status board, milestones, risks, review comments, and change impact.
+- **Science:** versioned protocol snapshots, CSV descriptive statistics,
+  traceable draft manuscript, and the existing evidence-gated science loop.
+  The app does not execute submitted experiment scripts or infer causality.
+- **Attachment handoff:** ordinary exports retain original files. The in-app
+  search and small-context handoff can pull excerpts from saved text formats;
+  for PDF, image, or binary contents, include the original artifact via export
+  or add a sourced text excerpt. No external search occurs until a user
+  explicitly submits a Crossref query.
+
+### Optional local exports and models
+
+Download **Drawing parameters JSON** from a saved plate drawing. On a machine
+with CadQuery installed in an isolated environment, run:
+
+```sh
+python scripts/engineering-export.py drawing.json fixture.step
+```
+
+The script checks shape validity, analytic volume, and a STEP re-import. It
+does not verify engineering adequacy or make the part release-ready.
+
+No model, key, or automatic remote execution is enabled on the public site.
+For optional local drafts, choose **Project tools → Model handoff** and export
+a request. If you have a local Ollama process and have installed the models
+you choose:
+
+```sh
+WORKBENCH_SMALL_MODEL=your-installed-small-model \
+  node scripts/local-draft.mjs extract model-request.json
+```
+
+Use `compare` for alternative comparison or `critique` for reviewer observations.
+Configure `WORKBENCH_REVIEW_MODEL` and explicitly opt in with
+`WORKBENCH_ALLOW_ESCALATION=1` for a larger fallback on rejected output.
+The router checks JSON structure and citation identifiers, not factual
+accuracy. The local runner records returned token counts per call. A job uses
+at most two model calls; deterministic operations make none. No model outputs
+are applied automatically.
+
+### Verification and coverage
+
+Run `node --test tests/*.test.mjs` or `node scripts/run-cycle.mjs` from the
+repository root. See the [20-pass review and source coverage](docs/20-pass-review.md).
+This is the combined no-login test application, not a drop-in replacement for
+AWS/Firebase/Stripe, real-time multi-user sharing, original paid integrations,
+or the upstream full AI orchestration stacks. Vendor attribution and license
+for polygon triangulation are in `dist/EARCUT-LICENSE`.

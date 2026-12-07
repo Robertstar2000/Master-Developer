@@ -1,6 +1,7 @@
 import * as E from './engine.mjs';
 import * as W from './wiki.mjs';
 import * as Store from './store.mjs';
+import {studioView,studioSubmit,studioDownload} from './studio-ui.mjs';
 import {hypatiaSteps,engineeringDisciplines,deliveryPhases,engineeringMath} from './upstreams.mjs';
 const $=id=>document.getElementById(id);
 const S=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,7 +10,9 @@ const iso=()=>new Date().toISOString().slice(0,10);
 const statusText={ready:'Ready',locked:'Waiting',draft:'Draft',approved:'Approved',stale:'Needs revision'};
 let state=Store.localSnapshot()||E.empty(), tab='stage', results=[], resultStatus='', lastQuery='', report='', calc='', lastTrial=null;
 let persistence='Ready to save', projectList=[], wikiFilter='', editNoteId='', writeQueue=Promise.resolve(), userChanged=false;
-const views=[['stage','Current stage'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources']];
+let studioPage='overview', studioDrawing=null;
+function resetScratch(){results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
+const views=[['stage','Current stage'],['studio','Project tools'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources']];
 const refs=[
  ['PM Accelerator','Robertstar2000/project-management-accelerator--production-version','e36aa1f07ee358aa90bdd953b4faa2a4a3a72e0a','Nine delivery phases; supplemented with the source-backed risk brief from the supplied reference.'],
  ['Hypatia Pro','Robertstar2000/Hypatia-Pro','dcbb3eef3f47f86d084089eb6476fecc5fad4ef2','Ten scientific stages and three pure calculation functions.'],
@@ -160,7 +163,7 @@ function render(){
  populateProjects();
  $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id);return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${statusText[st]}</span><span>${s.name}</span></button>`;}).join('');
  $('tabs').innerHTML=views.map(([id,label])=>`<button type="button" data-act="${id}" aria-current="${id===tab}">${label}</button>`).join('');
- $('panel').innerHTML=({stage:stageView,wiki:wikiView,evidence:evidenceView,science:scienceView,delivery:deliveryView,history:historyView})[tab]();
+ $('panel').innerHTML=({stage:stageView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:scienceView,delivery:deliveryView,history:historyView})[tab]();
 }
 const clipboard=async t=>{
  try{await navigator.clipboard.writeText(t);flash('Copied to clipboard.');}
@@ -217,6 +220,7 @@ $('panel').addEventListener('submit',async e=>{
  const f=e.target;if(!(f instanceof HTMLFormElement))return;e.preventDefault();
  const v=Object.fromEntries(new FormData(f).entries()), k=f.dataset.form;
  try{
+ if(k?.startsWith('studio-')){const r=studioSubmit(state,k.slice(7),v); if(r.html&&$('studio-results'))$('studio-results').innerHTML=r.html;if(r.file)download(r.file.name,r.file.data,r.file.mime);if(r.saved){if(r.reopen)tab='stage';await show(r.reopen?'Change recorded. Earlier stage reopened.':'Project record saved.');}return;}
  switch(k){
  case 'brief':{
   const summary=[`Design: ${v.goal}`,`Owner: ${v.owner}`,`Discipline: ${known(v.discipline)}`,`Constraints: ${known(v.constraints)}`,`Acceptance: ${v.acceptance}`].join('\n');
@@ -228,10 +232,11 @@ $('panel').addEventListener('submit',async e=>{
  case 'wiki-correction':{const x=W.addCorrection(state,v);E.invalidate(state,x.to,x.title);tab='stage';await show('Change recorded. Earlier context and downstream evidence are available here.');break;}
  case 'wiki-note':{const p=W.addNote(state,{...v,base:editNoteId});editNoteId='';E.note(state,`Wiki page saved: ${p.title} r${p.rev}`);await show('Wiki page saved.');break;}
  case 'wiki-file':{
-  const file=v.file;if(!(file instanceof File)||!file.size||file.size>240000)throw Error('Choose a nonempty file of at most 240 KB.');
+  const workspace=state.id;const file=v.file;if(!(file instanceof File)||!file.size||file.size>240000)throw Error('Choose a nonempty file of at most 240 KB.');
   if(state.wiki.files.length>=25)throw Error('Maximum 25 file artifacts per workspace.');
   const bytes=new Uint8Array(await file.arrayBuffer());let raw='';
   for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  if(state.id!==workspace)throw Error('Workspace changed before file read finished. Reattach it in the intended workspace.');
   state.wiki.files.push({id:crypto.randomUUID(),name:file.name.slice(0,290),summary:v.summary.trim(),stage:v.stage,data:btoa(raw),at:new Date().toISOString()});
   E.note(state,'File artifact saved');await show('File saved as a wiki artifact.');break;
  }
@@ -256,17 +261,30 @@ $('panel').addEventListener('submit',async e=>{
  }
  }catch(err){flash(err.message,true);}
 });
+$('panel').addEventListener('change',e=>{
+ const el=e.target;if(!(el instanceof HTMLSelectElement)||el.name!=='previous'||el.form?.dataset.form!=='studio-drawing'||!el.value)return;
+ const x=state.studio?.drawings?.find(x=>x.id===el.value);if(!x)return;
+ const source={partNo:x.partNo,title:x.title,material:x.material,body:x.body,...x.part,requirement:x.requirement||'',holes:x.part.holes.map(h=>[h.x,h.y,h.d].join(', ')).join('\n')};
+ for(const [k,v] of Object.entries(source)){const f=el.form.elements.namedItem(k);if(f)f.value=v;}
+ flash('Loaded the previous drawing into the revision form. The saved drawing is unchanged.');
+});
 document.addEventListener('click',async e=>{
  const u=e.target.closest('button');if(!u)return;
- if(u.id==='sample'){loadSample();return;}
- if(u.id==='new-project'){state=W.hydrate(E.empty());tab='stage';show('New workspace opened. Earlier projects are kept in the project selector.');return;}
+ if(u.id==='sample'){resetScratch();loadSample();return;}
+ if(u.id==='new-project'){resetScratch();state=W.hydrate(E.empty());tab='stage';show('New workspace opened. Earlier projects are kept in the project selector.');return;}
  if(u.id==='restore'){ $('restore-file').click();return; }
  if(u.id==='export'){download('Design-Loop-Workspace.json',JSON.stringify({format:'DesignLoopWorkspace/2',state,graph:W.graph(state)},null,2),'application/json');flash('Workspace export prepared.');return;}
  const k=u.dataset.act,id=u.dataset.id;
  if(!k)return;flash('');
- if(k==='stage'){if(id)state.focus=id;tab='stage';render();return;}
- if(views.some(v=>v[0]===k)){tab=k;render();return;}
+ if(k==='stage'){if(id)state.focus=id;tab='stage';render();$('panel').focus({preventScroll:true});return;}
+ if(views.some(v=>v[0]===k)){tab=k;render();$('panel').focus({preventScroll:true});return;}
  try{
+ if(k.startsWith('studio-')){
+  if(k==='studio-page'){studioPage=id;studioDrawing=null;render();$('panel').focus({preventScroll:true});return;}
+  if(k==='studio-cad-preview'){studioDrawing=state.studio?.drawings?.find(x=>x.id===id)||null;render();$('studio-cad-preview')?.scrollIntoView({block:'nearest'});return;}
+  const f=studioDownload(state,k.slice(7),id);if(f){download(f.name,f.data,f.mime);flash('Download prepared.');}
+  return;
+ }
  switch(k){
  case 'stage-export':download('Design-Loop-'+(id||state.focus)+'-context.json',JSON.stringify(W.projectPack(state,id||state.focus),null,2),'application/json');break;
  case 'wiki-download':download('Design-Loop-Wiki.md',W.wikiMarkdown(state),'text/markdown');break;
@@ -303,14 +321,14 @@ state=W.hydrate(state);
 $('project-picker').addEventListener('change',async e=>{
  const id=e.target.value;if(id===state.id)return;await writeQueue.catch(()=>{});
  const rec=await Store.load(id);if(!rec){flash('That workspace could not be opened from this browser. Try restoring its export.',true);return;}
- state=rec;tab='stage';await show('Workspace reopened.');
+ resetScratch();state=rec;tab='stage';await show('Workspace reopened.');
 });
 $('restore-file').addEventListener('change',async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f)return;
  try{
   if(f.size>12_000_000)throw Error('This workspace backup is too large.');
   const imported=W.cleanImport(JSON.parse(await f.text()));
-  imported.id=crypto.randomUUID();state=imported;tab='wiki';await show('Workspace restored as a separate project. Existing projects were kept.');
+  imported.id=crypto.randomUUID();resetScratch();state=imported;tab='wiki';await show('Workspace restored as a separate project. Existing projects were kept.');
  }catch(err){flash(err.message,true);}
 });
 render();

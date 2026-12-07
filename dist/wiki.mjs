@@ -1,4 +1,5 @@
-import {STAGES,current,goodUrl} from './engine.mjs';
+import {STAGES,current,goodUrl,dependencies} from './engine.mjs';
+import {studioGraph,validateStudio} from './studio.mjs';
 const heading=id=>STAGES.find(x=>x.id===id)?.name??id;
 const root='wiki:project';
 export function hydrate(state){
@@ -19,9 +20,9 @@ export function hydrate(state){
  return state;
 }
 export function graph(state){
- const nodes=[],edges=[],seen=new Set();
+ const nodes=[],edges=[],seen=new Set(),links=new Set();
  const n=(id,kind,title,body='',status='',stage='')=>{if(!seen.has(id)){seen.add(id);nodes.push({id,kind,title,body,status,stage});}};
- const e=(from,rel,to)=>{if(seen.has(from)&&seen.has(to)&&from!==to&&!edges.some(x=>x.from===from&&x.to===to&&x.rel===rel))edges.push({from,rel,to});};
+ const e=(from,rel,to)=>{const key=JSON.stringify([from,rel,to]);if(seen.has(from)&&seen.has(to)&&from!==to&&!links.has(key)){links.add(key);edges.push({from,rel,to});}};
  n(root,'project',state.brief?.title||'New project',state.brief?.goal||'');
  for(const x of STAGES)n('stage:'+x.id,'stage',x.name,x.prompt,current(state,x.id)?.status||'not started',x.id);
  for(const x of state.records)n(x.id,x.stage==='brief'?'brief':'handoff',heading(x.stage)+' r'+x.rev,x.body,x.status,x.stage);
@@ -44,7 +45,8 @@ export function graph(state){
  for(const x of state.wiki.corrections){e('stage:'+x.from,'reported',x.id);e(x.id,'corrects','stage:'+x.to);for(const a of x.affected||[])e(x.id,'stales',a);}
  for(const x of state.blockers){e(x.id,'blocks','stage:'+x.stage);if(x.resolution){e(x.resolution.trialId,'resolves',x.id);e(x.resolution.trialId,'corrects','stage:'+x.resolution.from);}}
  for(const x of state.trials)e(x.id,'tests',x.blocker);
- for(const x of state.tasks){e('stage:review','tracks',x.id);e(x.id,'depends_on',x.depends);}
+ for(const x of state.tasks){e('stage:review','tracks',x.id);for(const k of dependencies(x))e(x.id,'depends_on',k);}
+ const st=studioGraph(state);for(const x of st.nodes)n(x.id,x.kind,x.title,x.body,x.status,x.stage);for(const x of st.edges)e(x.from,x.rel,x.to);
  return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
 }
 export function stageContext(state,s){
@@ -61,7 +63,7 @@ export function projectPack(state,focus,{withFiles=true}={}){
   warning:'Context includes drafts, superseded artifacts and downstream feedback. Preserve statuses. No evidence or approval is implied by a link.',
   graph:graph(state),pinnedInputs:current(state,focus)?.context??null,
   stageOutputs:state.records,events:state.events,
-  evidence:state.sources,blockers:state.blockers,trials:state.trials,tasks:state.tasks,
+  evidence:state.sources,blockers:state.blockers,trials:state.trials,tasks:state.tasks,studio:state.studio??{},
   wiki:{notes:state.wiki.notes,corrections:state.wiki.corrections,files:state.wiki.files.map(({data,...x})=>withFiles?{...x,data}:x)}};
 }
 export function addCorrection(state,{title,reason,from,to}){
@@ -104,5 +106,6 @@ export function cleanImport(input){
  if(state.wiki&&(!Array.isArray(state.wiki.notes)||!Array.isArray(state.wiki.files)||state.wiki.notes.length>300||state.wiki.files.length>30||
   state.wiki.notes.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.body,15000)||!Number.isInteger(x.rev)||!stage(x.stage)&&x.stage!=='all')||
   state.wiki.files.some(x=>!x||!id(x.id)||!string(x.name,300)||!string(x.summary,2000)||!string(x.data,360000)||!/^[A-Za-z0-9+/]*={0,2}$/.test(x.data)||!stage(x.stage)&&x.stage!=='all')))throw Error('The attached wiki entries are invalid.');
+ validateStudio(state);
  return hydrate(structuredClone(state));
 }
