@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {step} from '../dist/step-export.mjs';
+import {saveDrawing} from '../dist/drawings.mjs';
+import {studioDownload} from '../dist/studio-ui.mjs';
+import {reviewPack} from '../dist/delivery-pack.mjs';
+import * as E from '../dist/engine.mjs';
+import * as W from '../dist/wiki.mjs';
+import * as A from '../dist/autoloop.mjs';
+const shape={w:88,h:42,t:4,tol:.2,web:2,holes:[{x:13,y:12,d:4.5},{x:68,y:28,d:7}]};
+test('STEP is deterministic, exact analytic BREP and refuses invalid footprints',()=>{
+ const drawing={partNo:"QA'01",title:"Draft hole plate",part:shape};
+ const s=step(drawing);
+ assert.equal(s,step(drawing));
+ assert.match(s,/ISO-10303-21/);
+ assert.match(s,/QA''01/);
+ assert.match(s,/SI_UNIT\(\.MILLI\.,\.METRE\.\)/);
+ assert.equal((s.match(/CYLINDRICAL_SURFACE/g)??[]).length,2);
+ assert.equal((s.match(/MANIFOLD_SOLID_BREP/g)??[]).length,1);
+ assert.doesNotMatch(s,/FACETED_BREP/);
+ assert.throws(()=>step({part:{...shape,holes:[{x:0,y:12,d:5}]}}),/insufficient edge/);
+});
+test('supported drawings and a ready design run include STEP without a desktop install',()=>{
+ const s=W.hydrate(E.empty());
+ const d=saveDrawing(s,{...shape,holes:'13,12,4.5\n68,28,7',partNo:'QA01',title:'Test desktop plate',material:'Aluminum sample',body:'Draft, inspect before use.'});
+ assert.equal(studioDownload(s,'cad-step',d.id).data,step(d));
+ assert.match(new TextDecoder().decode(reviewPack(s)),/drawings\/QA01-r1-[\w-]+\.step/);
+ s.brief={goal:'Draft a benign fixture',acceptance:'Inspect edge clearances',loopType:'plate',loopPart:'QA01',loopMaterial:'Aluminum sample',loopW:'88',loopH:'42',loopT:'4',loopTol:'.2',loopWeb:'2',loopHoles:'13,12,4.5\n68,28,7'};
+ const b=E.save(s,'brief',s.brief.goal,'QA');b.briefSnapshot=s.brief;
+ const r=A.begin(s,{allowDraft:true});for(let i=0;r.status==='running'&&i<30;i++)A.advance(s);
+ assert.equal(r.status,'ready');
+ assert.match(new TextDecoder().decode(A.loopArchive(r)),/plate\.step/);
+});

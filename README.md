@@ -267,3 +267,15 @@ env PYTHONPATH=/usr/lib/freecad/lib LD_LIBRARY_PATH=/usr/lib/freecad/lib /usr/bi
 ```
 The environment paths are for Debian with FreeCAD installed. On desktop use
 the bundled macro and see `dist/freecad/START-HERE.md`.
+
+
+### Automatic STEP fallback
+
+Supported rectangular fixtures with round through holes get an exact-solid
+AP214 STEP in every build-and-test ZIP, project review ZIP, and part-specific
+FreeCAD kit, plus a direct download in the Design loop and Project tools.
+The browser does not try to detect a desktop install; it always includes the
+portable STEP. The same vetted geometry feeds SVG, DXF, STL, and STEP.
+A new unsupported shape still needs a source solid or a supported generator.
+FreeCAD remains optional for editing and TechDraw, and no independent review
+is implied by export. Background operation or a desktop connector is not required.

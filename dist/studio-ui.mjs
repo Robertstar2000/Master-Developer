@@ -1,3 +1,4 @@
+import {step} from './step-export.mjs';
 import {freeCadLinks} from './freecad-kit.mjs';
 import * as P from './studio.mjs';
 import * as D from './drawings.mjs';
@@ -37,7 +38,7 @@ function engineering(s,selection){
  const dr=P.latest(s,'drawings'), design=P.latest(s,'packages');
  return card('FreeCAD drawing template',freeCadLinks+btn('Download FreeCAD kit','freecad-kit'))+req+card('Engineering drawings','<p class="muted">Create a parametric rectangular plate with through holes. All exports are draft and use the same millimetre geometry. Review loads, manufacturing and tolerances independently.</p>'+
  list(dr,x=>item(x.partNo+' · '+x.title,'Revision '+x.rev+' · '+[x.part.w,x.part.h,x.part.t].join(' × ')+' mm · '+x.material,
-  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+btn('FreeCAD kit with this part','freecad-row',x.id)+'</div>'),'No drawings saved.')+
+  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('STEP solid','cad-step',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+btn('FreeCAD kit with this part','freecad-row',x.id)+'</div>'),'No drawings saved.')+
  (selection?'<div id="studio-cad-preview" class="drawing-preview"><img alt="Dimensioned three-view engineering drawing" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(D.svg(selection))+'"></div>':'')+
  disclosure('Create or revise a plate drawing',form('drawing',edit(s,'drawings')+row(field('partNo','Part number','PLATE-001'),title('Drawing title'))+field('material','Material','e.g. 6061-T6 aluminum')+
  row(field('w','Width (mm)','100','number'),field('h','Depth (mm)','60','number'))+row(field('t','Thickness (mm)','6','number'),field('tol','General tolerance ±mm','0.2','number'))+field('web','Minimum edge and hole web (mm)','3','number')+
@@ -93,9 +94,9 @@ export function studioSubmit(s,k,v){
 export function studioDownload(s,k,id){
  const ext=k.slice(4), slug=(x,f)=>x.replace(/[^a-z0-9_-]/gi,'-').slice(0,64)||f;
  if(k.startsWith('cad-')){
-  const x=P.findRow(s,'drawings',id), generator={svg:D.svg,dxf:D.dxf,stl:D.stl,json:r=>JSON.stringify({format:'DesignLoopDrawing/1',drawing:r},null,2)}[ext];
+  const x=P.findRow(s,'drawings',id), generator={svg:D.svg,dxf:D.dxf,stl:D.stl,step,json:r=>JSON.stringify({format:'DesignLoopDrawing/1',drawing:r},null,2)}[ext];
   if(!generator)return null;
-  return {name:slug(x.partNo,'drawing')+'-r'+x.rev+'.'+ext,data:generator(x),mime:{svg:'image/svg+xml',dxf:'application/dxf',stl:'model/stl',json:'application/json'}[ext]};
+  return {name:slug(x.partNo,'drawing')+'-r'+x.rev+'.'+ext,data:generator(x),mime:{svg:'image/svg+xml',dxf:'application/dxf',stl:'model/stl',step:'application/step',json:'application/json'}[ext]};
  }
  if(k==='release-zip')return {name:'Design-Loop-Review.zip',data:X.reviewPack(s),mime:'application/zip'};
  if(k==='manuscript-md')return {name:'Research-Notebook-Draft.md',data:X.manuscript(s),mime:'text/markdown'};

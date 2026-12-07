@@ -1,3 +1,4 @@
+import {step} from './step-export.mjs';
 import {parseCSV,rows,matrix,latest,required,number} from './studio.mjs';
 import {criticalPath,note,STAGES} from './engine.mjs';
 import {projectPack,wikiMarkdown,graph} from './wiki.mjs';
@@ -63,7 +64,7 @@ export function reviewPack(s){
  for(const x of s.records)files.push(['stages/'+safe(x.stage)+'-r'+x.rev+'.md',x.body]);
  for(const x of latest(s,'drawings')){
   const n='drawings/'+safe(x.partNo)+'-r'+x.rev+'-'+x.id.slice(0,8);
-  files.push([n+'.svg',svg(x)],[n+'.dxf',dxf(x)],[n+'.stl',stl(x)],[n+'.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:x},null,2)]);
+  files.push([n+'.svg',svg(x)],[n+'.dxf',dxf(x)],[n+'.stl',stl(x)],[n+'.step',step(x)],[n+'.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:x},null,2)]);
  }
  for(const x of latest(s,'packages')){const n='design/'+name(x,'design'),m=documentMarkdown(s,x);files.push([n+'.md',m],[n+'.html',documentHTML(s,x)],[n+'.docx',docx(m)]);}
  for(const x of rows(s,'datasets'))files.push(['science/'+name(x,'dataset')+'.json',JSON.stringify(x,null,2)]);

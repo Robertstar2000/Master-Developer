@@ -12,8 +12,9 @@ test('FreeCAD kit contains native blank/sample documents, editable SVG, and the 
   const name=decoder.decode(bytes.subarray(i+30,i+30+nameLength));const start=i+30+nameLength+extra;
   entries.set(name,bytes.subarray(start,start+size));i=start+size;
  }
- assert.equal(entries.size,7);assert.equal(decoder.decode(entries.get('Workbench-Blank-A4.FCStd').subarray(0,2)),'PK');
+ assert.equal(entries.size,8);assert.equal(decoder.decode(entries.get('Workbench-Blank-A4.FCStd').subarray(0,2)),'PK');
  assert.match(decoder.decode(entries.get('Workbench-A4-TechDraw.svg')),/freecad:editable="Reviewer"/);
  assert.deepEqual(JSON.parse(decoder.decode(entries.get('plate-parameters.json'))),{format:'DesignLoopDrawing/1',drawing});
+ assert.match(decoder.decode(entries.get('plate.step')),/MANIFOLD_SOLID_BREP/);
  assert.match(freeCadLinks,/not inside this website/);
 });

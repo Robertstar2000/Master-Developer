@@ -1,3 +1,4 @@
+import {step} from './step-export.mjs';
 import {sourceDraft} from './evidence-brief.mjs';
 import {collectRequirements,pruneObjectives,engineeringHandoff,planDelivery,pipelineFiles,validatePipeline} from './pipeline.mjs';
 import {researchTarget,researchLanes,lookupVisuals} from './research-target.mjs';
@@ -228,7 +229,7 @@ export function advance(s){
  case 'package':{
   const a=assessment(s,r,c);r.problem=[...a.problem,...(r.executionGaps??[])].slice(0,10);if(r.problem.length){if(r.post===MAX_FIX){r.question=makeQuestion(r);r.phase='planning';break;}r.phase=r.pre===MAX_FIX?'post':'pre';break;}
   r.output={at:NOW(),part:geometry(r.candidate),title:r.candidate.title,partNo:r.candidate.partNo,material:r.candidate.material,brief:c.goal,acceptance:c.acceptance,constraints:c.constraints,analogue:a.analogue,margin:a.margin,rev:r.briefRev};
-  log(r,'package','Build-and-test draft compiled','Dimensioned drawing, CAD model, bill of material, build sequence, inspection plan and evidence. No physical test or release approval.');
+  log(r,'package','Build-and-test draft compiled','Dimensioned drawing, browser-generated STEP solid, bill of material, build sequence, inspection plan and evidence. No physical test or release approval.');
   r.phase='planning';break;
  }
  case 'planning':{
@@ -276,7 +277,7 @@ export function loopArchive(r){
  if(r.status!=='ready'||!r.output)throw Error('A build-and-test draft is not available yet.');
  const d={...r.output,body:'Deburr and inspect. Verify material condition against approved design inputs. Draft geometry only.'};
  const doc=runMarkdown(r);
- return zip([...pipelineFiles(r.pipeline),...(r.evidenceBrief?[['00-evidence-brief.md',r.evidenceBrief.body]]:[]),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
+ return zip([...pipelineFiles(r.pipeline),...(r.evidenceBrief?[['00-evidence-brief.md',r.evidenceBrief.body]]:[]),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate.step',step(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
 }
 export function comparisonSVG(r){
  const p=r.candidate,a=r.analogue;if(!p||!a?.values)return '';

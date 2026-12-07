@@ -1,3 +1,4 @@
+import {step as stepSolid} from './step-export.mjs';
 import {freeCadKit,freeCadLinks} from './freecad-kit.mjs';
 import {runStep,recordStep,reserveModelCall,MODEL_BUDGET} from './step-runner.mjs';
 import {automaticStage,syncHandoffs} from './auto-handoff.mjs';
@@ -120,7 +121,7 @@ function publicResearchNotice(p){
 function loopInputs(o){
  const f=(n,l,p='')=>fld(n,l,o[n],{type:'number',placeholder:p});
  const af=(n,l,p='')=>fld(n,l,o[n],{area:true,placeholder:p});
- return '<details><summary>Optional automated design inputs</summary><p>Approval starts the design loop. Leave the geometry unset for an evidence and gap review. Automatic geometry is limited to flat, non-load-critical fixture plates.</p>'+
+ return '<details><summary>Optional automated design inputs</summary><p>Saving the brief starts a draft run. Leave the geometry unset for an evidence and gap review. Automatic geometry is limited to flat, non-load-critical fixture plates.</p>'+
  choose('loopType','Supported geometry',[['','No part template'],['plate','Flat fixture plate']],o.loopType)+
  fld('loopPart','Part number',o.loopPart,{placeholder:'DL-PLATE-01'})+fld('loopMaterial','Stock material and condition',o.loopMaterial,{placeholder:'Material from the approved design inputs'})+
  '<div class="row">'+f('loopW','Width (mm)')+f('loopH','Depth (mm)')+f('loopT','Thickness (mm)')+'</div>'+
@@ -280,7 +281,7 @@ function loopView(){
  let output=controls;
  if(r.status==='human')output+='<p class="result fail">'+S(r.question)+'</p><ul>'+r.problem.map(x=>'<li>'+S(x.summary)+'</li>').join('')+'</ul>'+act('Revise or complete the brief','stage','brief')+
  form('loop-guidance',fld('guidance','Add evidence or guidance before trying again','',{area:true,req:true})+b('Save guidance and rerun'));
- if(r.status==='ready')output+='<p>The geometry passed automated screening. Review the package against the full approved brief before building; physical tests and independent release are still pending.</p>'+b('Download build-and-test ZIP','loop-download');
+ if(r.status==='ready')output+='<p>The geometry passed automated screening. Review the package against the full approved brief before building; physical tests and independent release are still pending.</p>'+b('Download build-and-test ZIP','loop-download')+b('Download STEP solid','loop-step','outline')+'<p class="tiny">The ZIP includes STEP automatically. No FreeCAD install or browser plugin is needed to export it.</p>';
  if(r.status==='error')output+='<p class="result fail">'+S(r.question)+'</p>';
  if(r.status!=='running')output+=b('Download evidence log','loop-log','outline');
  if(modelEnabled()&&['ready','human'].includes(r.status)&&!r.pipeline?.modelDrafts?.planning)output+=b('Rerun with Qwen','loop-model-rerun','outline');
@@ -652,6 +653,7 @@ document.addEventListener('click',async e=>{
  case 'loop-start':{const r=A.begin(state,{resume:true,allowDraft:true});if(!r)throw Error('Save the design brief first.');tab='loop';if(await show('Design loop started.'))void driveLoop();break;}
  case 'loop-pause':{if(state.designLoop?.status==='running'){state.designLoop.status='paused';await show('Design loop paused.');}break;}
  case 'loop-continue':{if(A.validRun(state)&&state.designLoop.status==='paused'){state.designLoop.status='running';if(await show('Design loop resumed.'))void driveLoop();}break;}
+ case 'loop-step':{const r=state.designLoop;if(!A.validRun(state)||r.status!=='ready'||!r.output)throw Error('No verified draft geometry is available for STEP export.');download('plate.step',stepSolid(r.output),'application/step');break;}
  case 'loop-download':{if(!A.validRun(state))throw Error('This run does not match the current approved brief.');download('Build-and-test-draft.zip',A.loopArchive(state.designLoop),'application/zip');break;}
  case 'loop-workflow-zip':{if(!A.validRun(state))throw Error('No current pipeline.');download('Research-engineering-planning.zip',pipelineZip([...pipelineFiles(state.designLoop.pipeline),['00-evidence-brief.md',state.designLoop.evidenceBrief?.body||'No accepted evidence draft.'],['06-run-evidence.json',JSON.stringify(state.designLoop,null,2)]]),'application/zip');break;}
  case 'loop-log':{if(!A.validRun(state))throw Error('No current run.');download('Design-loop-evidence.md',A.runMarkdown(state.designLoop),'text/markdown');break;}

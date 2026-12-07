@@ -3,7 +3,9 @@
 This is a draft drawing and exchange kit, not a released design. It runs
 locally on your computer in [FreeCAD](https://www.freecad.org/download/).
 The Workbench website does not run the native FreeCAD program or upload
-STEP files for this operation.
+STEP files for this operation. For a supported Workbench plate, the download
+includes a ready-to-open, millimetre STEP solid automatically, with no desktop
+CAD needed to generate it. The parameter JSON is for editable FreeCAD history.
 
 ## Start from a blank drawing
 
