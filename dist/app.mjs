@@ -1,3 +1,5 @@
+import {pipelineFiles} from './pipeline.mjs';
+import {zip as pipelineZip} from './delivery-pack.mjs';
 import * as R from './research-target.mjs';
 import * as A from './autoloop.mjs';
 import {svg as drawingSvg} from './drawings.mjs';
@@ -12,10 +14,10 @@ const S=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const title=s=>E.STAGES.find(x=>x.id===s)?.name||s;
 const iso=()=>new Date().toISOString().slice(0,10);
 const statusText={ready:'Ready',locked:'Waiting',draft:'Draft',approved:'Approved',stale:'Needs revision'};
-let state=Store.localSnapshot()||E.empty(), tab=new URLSearchParams(location.search).get('view')==='guide'?'guide':'stage', results=[], resultStatus='', lastQuery='', report='', calc='', lastTrial=null;
+let state=Store.localSnapshot()||E.empty(), tab=({guide:'guide',loop:'loop'})[new URLSearchParams(location.search).get('view')]||'stage', results=[], resultStatus='', lastQuery='', report='', calc='', lastTrial=null;
 let persistence='Ready to save', projectList=[], wikiFilter='', editNoteId='', writeQueue=Promise.resolve(), userChanged=false;
-let studioPage='overview', studioDrawing=null, loopWorking=null, targetResults={}, targetSeq=0;
-function resetScratch(){targetResults={};targetSeq++;results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
+let studioPage='overview', studioDrawing=null, loopWorking=null, showResearchImages=false, targetResults={}, targetSeq=0;
+function resetScratch(){showResearchImages=false;targetResults={};targetSeq++;results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
 const views=[['stage','Current stage'],['loop','Design loop'],['studio','Project tools'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources'],['guide','Process guide']];
 const refs=[
  ['PM Accelerator','Robertstar2000/project-management-accelerator--production-version','e36aa1f07ee358aa90bdd953b4faa2a4a3a72e0a','Nine delivery phases; supplemented with the source-backed risk brief from the supplied reference.'],
@@ -118,6 +120,40 @@ function loopInputs(o){
  '<details><summary>Optional public image lookup</summary><p>Only a short public image query you approve is sent to Wikimedia Commons.</p>'+fld('loopPublicVisual','Public visual lookup query',o.loopPublicVisual)+
  '<label class="check"><input type="checkbox" name="loopShareVisual" '+(o.loopShareVisual==='on'?'checked':'')+'> Send this public image query when I approve the brief</label></details></details>';
 }
+
+function pipelineCards(r,sections=['research','objectives','engineering','planning']){
+ const p=r?.pipeline;if(!p)return '';
+ const url=(x,label)=>E.goodUrl(x)?'<a href="'+S(E.goodUrl(x))+'" target="_blank" rel="noopener noreferrer">'+S(label)+'</a>':S(label);
+ const set=new Set(sections), block=(t,h)=>'<details open class="pipeline-block"><summary>'+S(t)+'</summary>'+h+'</details>';
+ const items=(a,f)=>a.length?'<ul>'+a.map(v=>'<li>'+f(v)+'</li>').join('')+'</ul>':'<p class="muted">None recorded.</p>';
+ const cite=x=>x?url(x.url,'['+x.id+'] '+x.title):'';
+ let out='';
+ if(set.has('research')&&p.research){
+  const h=p.research;
+  const rs=h.requirements.map(q=>'<div class="item"><strong>'+S(q.id+' · '+q.label)+'</strong> <span class="badge">'+S(q.status)+'</span><p>'+S(q.text)+'</p><p class="tiny">'+S(q.check)+' '+cite(h.sources.find(z=>z.id===q.source))+'</p></div>').join('');
+  out+=card('Cited engineering requirements', '<p>'+S(h.rule)+'</p>'+block('Requirements and research candidates ('+h.requirements.length+')',rs||'<p>No measurable requirements recorded.</p>')+
+   block('Related images and drawings ('+h.images.length+')',(h.images.some(x=>R.commonsThumb(x.thumb))?b(showResearchImages?'Hide public image previews':'Show public image previews','loop-images','outline'):'')+items(h.images,x=>(showResearchImages&&R.commonsThumb(x.thumb)?'<img class="research-thumb" src="'+S(R.commonsThumb(x.thumb))+'" alt="" loading="lazy" referrerpolicy="no-referrer"> ':'')+url(x.url,x.title)+' <small>'+S('['+x.source+'] '+x.caption)+'</small>'))+
+   '<details><summary>All cited sources ('+h.sources.length+')</summary>'+items(h.sources,cite)+'</details>');
+ }
+ if(set.has('objectives')&&p.objectives){
+  const o=p.objectives;
+  out+=card('Selected design objectives', '<p>No experiment was needed for this stage.</p>'+items(o.selected,x=>'<strong>'+S(x.rank+'. '+x.label)+'</strong> '+S(x.outcome)+' <small>'+S(x.requirements.join(', '))+'</small>')+
+   '<details><summary>See hypotheses, scores, and pruning</summary><p>'+S(o.scoring)+' '+url(o.source.url,o.source.title)+'</p>'+items(o.candidates,x=>'<strong>'+S(x.label)+'</strong> · '+S(x.score??'Pruned')+'<p>'+S(x.hypothesis)+'</p><p class="tiny">'+S(x.reason)+'</p>')+'</details>');
+ }
+ if(set.has('engineering')&&p.engineering){
+  const h=p.engineering;
+  out+=card('Engineering handoff', '<p>'+S(h.controls.length)+' controlling requirements, '+S(h.candidates.length)+' research candidates, and '+S(h.images.length)+' visual references forwarded automatically.</p>'+
+   '<p class="tiny">'+S(h.release)+'</p>'+items(h.targets,x=>S(x.label))+ (p.concept?'<p><strong>Preliminary design:</strong> '+S(p.concept.designFamily)+'</p>':'')+
+   '<p><strong>Detailed design:</strong> '+S(r.output?'Draft geometry and inspection plan ready':r.status==='human'?'Blocked; see open decisions':'Awaiting geometry or assessment')+'</p>');
+ }
+ if(set.has('planning')&&p.planning){
+  const x=p.planning;
+  out+=card('Project planning and readiness',items(x.stageResults,t=>'<strong>'+S(t.name)+'</strong> · '+S(t.status)+' — '+S(t.evidence))+
+   block('Work breakdown and dependencies',items(x.tasks,t=>'<strong>'+S(t.id+' · '+t.name)+'</strong> · '+S(t.status)+'<p class="tiny">'+S((t.after.length?'After '+t.after.join(', ')+' · ':'')+'Decision owner: '+t.owner+' · '+t.proof)+'</p>'))+
+   (x.issues.length?block('Open decisions',items(x.issues,t=>S(t.summary+' '+t.decision))):'')+'<p class="tiny">'+S(x.schedule+' '+x.actions)+'</p>');
+ }
+ return out;
+}
 function loopView(){
  const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
  if(!r||!A.validRun(state,r))return card('Automated design loop','<p>'+S(approved?'Run the loop for the currently approved brief.':'Approve the design brief to start research automatically.')+'</p>'+
@@ -126,7 +162,7 @@ function loopView(){
  const links=r.records.map(x=>'<li>'+(E.goodUrl(x.url)?'<a href="'+S(E.goodUrl(x.url))+'" target="_blank" rel="noopener noreferrer">'+S(x.title)+'</a>':S(x.title))+' <small>'+S(x.status)+'</small></li>').join('');
  const list=r.journal.slice().reverse().map(x=>'<li><strong>'+S(x.phase)+' · '+S(x.summary)+'</strong><p>'+S(x.detail)+'</p></li>').join('');
  const controls=r.status==='running'?b('Pause','loop-pause','outline'):
- r.status==='paused'?b('Resume','loop-continue'):r.status==='error'?b('Restart design loop','loop-start'):'';
+ r.status==='paused'?b('Resume','loop-continue'):r.status==='error'?b('Restart design loop','loop-start'):!r.pipeline?.planning?b('Run updated pipeline','loop-start','outline'):'';
  const a=r.analogue;
  let output=controls;
  if(r.status==='human')output+='<p class="result fail">'+S(r.question)+'</p><ul>'+r.problem.map(x=>'<li>'+S(x.summary)+'</li>').join('')+'</ul>'+act('Revise or complete the brief','stage','brief')+
@@ -134,8 +170,9 @@ function loopView(){
  if(r.status==='ready')output+='<p>The geometry passed automated screening. Review the package against the full approved brief before building; physical tests and independent release are still pending.</p>'+b('Download build-and-test ZIP','loop-download');
  if(r.status==='error')output+='<p class="result fail">'+S(r.question)+'</p>';
  if(r.status!=='running')output+=b('Download evidence log','loop-log','outline');
+ if(r.pipeline?.research)output+=b('Download research and planning ZIP','loop-workflow-zip','outline');
  return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p><p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
- (a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
+ pipelineCards(r)+(a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
  (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
  card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
  card('Run log',list?'<ol>'+list+'</ol>':'<p>Starting research.</p>');
@@ -168,7 +205,7 @@ function stageView(){
  const s=E.STAGES.find(x=>x.id===state.focus), brief=state.brief||{}, r=E.current(state,s.id), prev=E.STAGES[E.STAGES.indexOf(s)-1], upstream=prev&&E.current(state,prev.id);
  let body=`<p class="muted">${S(s.prompt)}</p>`;
  if(!E.canDraft(state,s.id)){
-  body+=`<p class="result fail">Waiting for a saved ${S(prev.name)} handoff.</p>${act('Go to '+prev.name,'stage',prev.id)}`;
+  body+=`<p class="result fail">Manual handoff: waiting for a saved ${S(prev.name)} handoff.</p>${act('Go to '+prev.name,'stage',prev.id)}`;
  }else{
   if(s.id==='brief'){
    body+=form('brief',fld('title','Project name',brief.title,{req:true,placeholder:'Example: Solar-powered garden sensor'})+
@@ -199,7 +236,9 @@ function stageView(){
  if(upstream)right+=`<details><summary>Read upstream snapshot</summary><pre>${S(upstream.body)}</pre></details>`;
  if(s.id==='research')right+=`<details><summary>Hypatia Pro research stages</summary><ol>${hypatiaSteps.map(x=>`<li>${S(x.title)}</li>`).join('')}</ol></details>`;
  if(s.id==='develop'||s.id==='engineer')right+=`<details><summary>Engineering handoff checklist</summary><ul><li>Feasibility and alternatives</li><li>Preliminary design and trade study</li><li>Detailed design and interfaces</li><li>Verification, validation and design review</li></ul></details>`;
- return (s.id==='research'?researchView():'')+two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
+ const run=A.validRun(state)?state.designLoop:null;
+ const sections={research:['research','objectives'],develop:['objectives','engineering'],engineer:['engineering'],review:['planning']}[s.id];
+ return (s.id==='research'?researchView():'')+(run&&sections?pipelineCards(run,sections):'')+two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
 }
 function evidenceView(){
  const list=state.sources.map(x=>`<div class="item"><strong>${S(x.title)}</strong> <span class="badge">${S(x.kind)}</span><div class="tiny">${S(x.note)}</div>${x.url?`<a href="${S(x.url)}" target="_blank" rel="noopener noreferrer">Open source</a>`:''}</div>`).join('');
@@ -278,7 +317,7 @@ function render(){
  populateProjects();
  $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id);return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${statusText[st]}</span><span>${s.name}</span></button>`;}).join('');
  $('tabs').innerHTML=views.map(([id,label])=>`<button type="button" data-act="${id}" aria-current="${id===tab}">${label}</button>`).join('');
- $('panel').innerHTML=({stage:stageView,loop:loopView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>processCard('science')+scienceView(),delivery:()=>processCard('delivery')+deliveryView(),history:historyView,guide:guideView})[tab]();
+ $('panel').innerHTML=({stage:stageView,loop:loopView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>processCard('science')+scienceView(),delivery:()=>pipelineCards(A.validRun(state)?state.designLoop:null,['planning'])+processCard('delivery')+deliveryView(),history:historyView,guide:guideView})[tab]();
 }
 const clipboard=async t=>{
  try{await navigator.clipboard.writeText(t);flash('Copied to clipboard.');}
@@ -415,10 +454,12 @@ document.addEventListener('click',async e=>{
   return;
  }
  switch(k){
+ case 'loop-images':showResearchImages=!showResearchImages;render();break;
  case 'loop-start':{const r=A.begin(state,{resume:true});if(!r)throw Error('Approve the design brief first.');tab='loop';if(await show('Design loop started.'))void driveLoop();break;}
  case 'loop-pause':{if(state.designLoop?.status==='running'){state.designLoop.status='paused';await show('Design loop paused.');}break;}
  case 'loop-continue':{if(A.validRun(state)&&state.designLoop.status==='paused'){state.designLoop.status='running';if(await show('Design loop resumed.'))void driveLoop();}break;}
  case 'loop-download':{if(!A.validRun(state))throw Error('This run does not match the current approved brief.');download('Build-and-test-draft.zip',A.loopArchive(state.designLoop),'application/zip');break;}
+ case 'loop-workflow-zip':{if(!A.validRun(state))throw Error('No current pipeline.');download('Research-engineering-planning.zip',pipelineZip(pipelineFiles(state.designLoop.pipeline)),'application/zip');break;}
  case 'loop-log':{if(!A.validRun(state))throw Error('No current run.');download('Design-loop-evidence.md',A.runMarkdown(state.designLoop),'text/markdown');break;}
  case 'stage-export':download('Design-Loop-'+(id||state.focus)+'-context.json',JSON.stringify(W.projectPack(state,id||state.focus),null,2),'application/json');break;
  case 'wiki-download':download('Design-Loop-Wiki.md',W.wikiMarkdown(state),'text/markdown');break;

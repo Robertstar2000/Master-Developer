@@ -49,7 +49,14 @@ export function graph(state){
  for(const x of state.trials)e(x.id,'tests',x.blocker);
  for(const x of state.tasks){e('stage:review','tracks',x.id);for(const k of dependencies(x))e(x.id,'depends_on',k);}
  const allRuns=[...(state.loopHistory||[]),...(state.designLoop?[state.designLoop]:[])];
- for(const x of allRuns){n(x.id,'design-loop','Automated design loop for brief r'+x.briefRev,x.question||x.output?.title||'Design research, assessments and trial history.',x.status,'develop');e(x.id,'uses_brief',x.brief);e('stage:develop','records',x.id);for(const r of x.records||[])e(x.id,'references',r.id);}
+ for(const x of allRuns){n(x.id,'design-loop','Automated design loop for brief r'+x.briefRev,x.question||x.output?.title||'Design research, assessments and trial history.',x.status,'develop');e(x.id,'uses_brief',x.brief);e('stage:develop','records',x.id);for(const r of x.records||[])e(x.id,'references',r.id);
+  const p=x.pipeline??{};
+  for(const [k,stage,title] of [['research','research','Cited research requirements'],['objectives','develop','Pruned objective hypotheses'],['engineering','engineer','Automatic engineering handoff'],['concept','engineer','Preliminary engineering screen'],['planning','review','Project delivery plan']]){
+   const a=p[k];if(!a?.id)continue;
+   n(a.id,'pipeline',title, k==='research'?a.rule:k==='objectives'?a.selected?.map(z=>z.label).join('; '):k==='engineering'?a.precedence:k==='planning'?a.schedule:a.designFamily,'draft',stage);
+   e(x.id,'produces',a.id);e('stage:'+stage,'has_automated_draft',a.id);e(a.id,'uses_brief',x.brief);
+  }
+  e(p.objectives?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.objectives?.id);e(p.concept?.id,'uses',p.engineering?.id);e(p.planning?.id,'uses',p.engineering?.id);}
  const st=studioGraph(state);for(const x of st.nodes)n(x.id,x.kind,x.title,x.body,x.status,x.stage);for(const x of st.edges)e(x.from,x.rel,x.to);
  return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
 }

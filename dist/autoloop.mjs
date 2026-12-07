@@ -1,3 +1,4 @@
+import {collectRequirements,pruneObjectives,engineeringHandoff,planDelivery,pipelineFiles,validatePipeline} from './pipeline.mjs';
 import {researchTarget,researchLanes,lookupVisuals} from './research-target.mjs';
 import {current,note,goodUrl} from './engine.mjs';
 import {plate,svg,dxf,stl} from './drawings.mjs';
@@ -18,12 +19,12 @@ const r4=x=>Number(x.toFixed(4));
 const parseHoles=t=>txt(t).split(/\r?\n/).filter(Boolean).map(x=>x.trim().split(/[ ,;]+/).map(Number));
 const key=x=>JSON.stringify(x);
 const config=s=>current(s,'brief')?.briefSnapshot??s.brief??{};
-const stageLabel={research:'Research',design:'Design',assess:'Assess',pre:'Fix and reassess',science:'Science',post:'Fix and reassess after science',package:'Build package'};
+const stageLabel={research:'Research',synthesis:'Requirements synthesis',objectives:'Objective selection',handoff:'Engineering handoff',concept:'Preliminary engineering',design:'Detailed engineering',assess:'Assess',pre:'Fix and reassess',science:'Science',post:'Fix and reassess after science',package:'Build package',planning:'Project planning'};
 const makeQuestion=(r)=> (r.problem?.[0]?.ask||'What verified reference or measurable inputs should this design use?');
 export function begin(s,{resume=false}={}){
  const b=current(s,'brief');if(!b||b.status!=='approved')return null;
  const old=s.designLoop;
- if(old?.brief===b.id&&old.recordId===s.id&&(!resume||!['human','paused','error'].includes(old.status)))return old;
+ if(old?.brief===b.id&&old.recordId===s.id&&(!resume||!['human','paused','error'].includes(old.status)&&!(old.status==='ready'&&!old.pipeline?.planning)))return old;
  if(old){
   s.loopHistory=(s.loopHistory??[]).filter(x=>x.id!==old.id).slice(-7);
   s.loopHistory.push({...old,status:old.status==='running'?'superseded':old.status});
@@ -60,6 +61,20 @@ function shape(c){
  const read=(field,i)=>txt(c[field])?n(c[field]):ref?.values[i]??NaN;
  return {title:txt(c.loopPart)||'Flat mounting plate',partNo:txt(c.loopPart)||'DL-PLATE',material:txt(c.loopMaterial),w:read('loopW',0),h:read('loopH',1),t:read('loopT',2),tol:n(c.loopTol),web:n(c.loopWeb),holes:txt(c.loopHoles)?parseHoles(c.loopHoles):ref?.holes??[]};
 }
+function authorizedShift(c){
+ const language=[c.constraints,c.acceptance,c.goal].filter(Boolean).join(' ');
+ if(/\b(?:do not|never|must not|cannot)\s+(?:move|relocate|shift|change)\s+(?:the\s+)?(?:hole|through-hole)|\b(?:fixed|frozen)\s+(?:hole|through-hole)/i.test(language))return 0;
+ return n(c.loopShift);
+}
+function controllingConflict(c,p){
+ const limits=[c.constraints,c.acceptance].filter(Boolean).join('\n');
+ const mismatches=[];
+ for(const m of limits.matchAll(/\b(width|depth|thickness)\s*(?:must be|must equal|shall be|shall equal|=|:)\s*(\d+(?:\.\d+)?)\s*mm\b/gi)){
+  const x=({width:'w',depth:'h',thickness:'t'})[m[1].toLowerCase()];
+  if(Math.abs(p[x]-Number(m[2]))>1e-8)mismatches.push(m[1]+' in the brief text is '+m[2]+' mm; the structured candidate is '+p[x]+' mm.');
+ }
+ return mismatches;
+}
 function pattern(c){
  const original=shape(c);if(!original)return {nominal:null,invalid:false};
  const nums=[original.w,original.h,original.t,original.tol,original.web];
@@ -91,6 +106,7 @@ function assessment(s,r,c){
  if(!nominal)block('scope','No supported design generator is selected. Evidence gaps can be assessed, but no part can be generated from this brief.','Can this use a flat, non-load-critical fixture plate? If not, supply a reviewed design or a supported geometry template.');
  else if(invalid||!nominal.material)block('inputs','The fixture geometry, tolerance or material is missing or malformed.','What stock material, nominal dimensions, tolerances and hole coordinates should govern the fixture?');
  else {
+  const conflicts=controllingConflict(c,nominal);if(conflicts.length)block('brief-conflict',conflicts.join(' '),'Which controlling dimension should be kept? Revise and reapprove the brief before continuing.');
   try{geometry(r.candidate??nominal);}catch(e){block('geometry',e.message,'Can the hole centers move farther, or should the hole pattern or frozen dimensions change?');}
   const analog=compare(r.candidate??nominal,c);
   if((txt(c.loopAnalog)||c.loopSeed==='on')&&!analog.values)block('analogue',analog.status,'What are the source URL and verified width, depth and thickness for the claimed reference?');
@@ -113,7 +129,7 @@ function variant(p,angle,fraction,maxShift){
 }
 function shiftOK(nominal,p,max){return p.holes.every((x,i)=>Math.hypot(x[0]-nominal.holes[i][0],x[1]-nominal.holes[i][1])<=max+1e-8);}
 function trial(c,r){
- const {nominal,invalid}=pattern(c), shift=n(c.loopShift);
+ const {nominal,invalid}=pattern(c), shift=authorizedShift(c);
  if(!r.problem.some(x=>x.id==='geometry')||!nominal||invalid||!nominal.material||!Number.isFinite(shift)||shift<=0||shift>10||!nominal.holes.length){
   return {status:'not run',hypothesis:'Bounded changes could increase the minimum geometric clearance.',detail:'No authorized, measurable geometry change for a meaningful comparison. No experiment or passing result claimed.',candidates:[]};
  }
@@ -128,7 +144,7 @@ const methods=['Quarter-budget centering','Half-budget horizontal centering','Ba
 function fix(s,r,c,isPost){
  const i=isPost?++r.post:++r.pre;const inSlot=(isPost?afterQueries:beforeQueries)[i-1];
  const found=lookup(s,r,inSlot);
- const {nominal,invalid}=pattern(c);const shift=n(c.loopShift);
+ const {nominal,invalid}=pattern(c);const shift=authorizedShift(c);
  let attempted=null;
  if(r.problem.some(x=>x.id==='geometry')&&nominal&&!invalid&&nominal.material&&Number.isFinite(shift)&&shift>0&&shift<=10){
   if(isPost)attempted=r.science?.candidates?.[i-1]??null;
@@ -143,24 +159,51 @@ function fix(s,r,c,isPost){
  r.problem=a.problem;r.margin=a.margin;r.analogue=a.analogue;
  log(r,isPost?'post':'pre','Attempt '+i+' of '+MAX_FIX+': '+(isPost?'Apply science evidence and recheck':methods[i-1]),[found.length+' matching local record(s) for '+inSlot+'.',attempted?'Evaluated a proposed hole pattern.':'Reviewed evidence and constraints; no applicable geometry change.',a.problem.length?a.problem.map(x=>x.summary).join(' '):'No remaining automated design blocker.'].join(' '),{margin:a.margin,blockers:a.problem.map(x=>x.id),sources:found.map(x=>x.id),proposal:attempted?.holes??null});
  if(!r.problem.length)r.phase='package';
- else if(i===MAX_FIX&&isPost){r.status='human';r.question=makeQuestion(r);r.finished=NOW();note(s,'Design loop needs owner guidance: '+r.problem[0].id);}
+ else if(i===MAX_FIX&&isPost){r.question=makeQuestion(r);r.phase='planning';}
  else if(i===MAX_FIX)r.phase='science';
 }
 export function advance(s){
  const r=s.designLoop;if(r?.status!=='running')return false;
  if(!validRun(s,r)){r.status='superseded';return false;}
  const c=config(s);
+ r.pipeline??={};
+ if(!r.pipeline.engineering&&['design','assess','pre','science','post','package','planning'].includes(r.phase)){
+  r.pipeline.research=collectRequirements(s,r,c);
+  r.pipeline.objectives=pruneObjectives(r.pipeline.research,{hasTemplate:c.loopType==='plate'});
+  r.pipeline.engineering=engineeringHandoff(r.pipeline.research,r.pipeline.objectives);
+ }
  switch(r.phase){
  case 'research':{
   const target=researchTarget(s);r.target=target;
   const seeds=c.loopType==='plate'?[...PUBLISHED]:[PUBLISHED[1]];
   r.records=seeds.map(x=>({...x,status:'Published method/reference, not a geometry match'}));
-  const ref=reference(c);if(ref)r.records.push({id:'owner-analogue',title:'Reference drawing supplied with the approved brief',url:ref.url,use:'Source of owner-entered envelope and hole geometry; visual comparison is based on these inputs, not automated drawing extraction.',status:'Owner-supplied geometry'});
+  const ref=reference(c);if(ref)r.records.push({id:'owner-analogue',title:'Reference drawing supplied with the approved brief',url:ref.url,use:'Source of owner-entered envelope and hole geometry; visual comparison is based on these inputs, not automated drawing extraction.',status:'Owner-supplied geometry',kind:'Visual reference'});
   const lanes=researchLanes(s,target);
-  for(const [name,items] of Object.entries(lanes))for(const x of items.slice(0,4))if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,url:x.url,use:x.excerpt||'Check the original source for relevance.',status:name==='visuals'?'Matching visual reference':'Matching specification evidence'});
+  for(const [name,items] of Object.entries(lanes))for(const x of items.slice(0,4))if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,url:x.url,use:x.excerpt||'Check the original source for relevance.',status:name==='visuals'?'Matching visual reference':'Matching specification evidence',thumb:x.thumb||null,kind:x.sourceType||null});
   lookup(s,r,[c.title,c.goal,c.loopPart].filter(Boolean).join(' ').slice(0,800));
   const owner=(s.wiki?.notes||[]).filter(x=>x.title==='Owner guidance for design loop').slice(-2);for(const x of owner)if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,use:x.body.slice(0,800),status:'Owner evidence; does not override the approved geometry'});
   log(r,'research','Loaded the brief as the target and looked for specs and visual references',r.records.map(x=>x.title).join('; '),{sources:r.records.map(x=>x.id)});
+  r.phase='synthesis';break;
+ }
+ case 'synthesis':{
+  const d=collectRequirements(s,r,c);r.pipeline.research=d;
+  log(r,'synthesis','Compiled cited engineering requirements and visual references',d.requirements.length+' requirements or candidates and '+d.images.length+' visual references. '+d.rule);
+  r.phase='objectives';break;
+ }
+ case 'objectives':{
+  const o=pruneObjectives(r.pipeline.research,{hasTemplate:c.loopType==='plate'});r.pipeline.objectives=o;
+  log(r,'objectives','Branched, scored, and pruned objective hypotheses',o.selected.map(x=>x.label).join('; ')+'. No experiment was run or required for this stage.');
+  r.phase='handoff';break;
+ }
+ case 'handoff':{
+  const h=engineeringHandoff(r.pipeline.research,r.pipeline.objectives);r.pipeline.engineering=h;
+  log(r,'handoff','Passed objectives and requirements to Engineering',h.controls.length+' controlling brief requirements, '+h.candidates.length+' advisory research candidates, '+h.images.length+' visual references.');
+  r.phase='concept';break;
+ }
+ case 'concept':{
+  const h=r.pipeline.engineering;
+  r.pipeline.concept={id:r.id+':concept',from:h.id,objective:h.targets[0]?.id??null,designFamily:c.loopType==='plate'?'Flat non-load-critical fixture plate':'No supported geometry template',requirements:h.controls.map(x=>x.id),status:'draft'};
+  log(r,'concept','Completed preliminary engineering screen',r.pipeline.concept.designFamily+'. No outside requirement overrides the brief.');
   r.phase='design';break;
  }
  case 'design':{
@@ -173,10 +216,17 @@ export function advance(s){
  case 'science':{r.science=trial(c,r);log(r,'science','Science pass: '+r.science.status,r.science.hypothesis+' '+r.science.detail,{baseline:r.science.baseline??null,evaluated:r.science.evaluated??0,best:r.science.best??null});r.phase='post';break;}
  case 'post':fix(s,r,c,true);break;
  case 'package':{
-  const a=assessment(s,r,c);if(a.problem.length){r.problem=a.problem;if(r.post===MAX_FIX){r.status='human';r.question=makeQuestion(r);return false;}r.phase=r.pre===MAX_FIX?'post':'pre';break;}
+  const a=assessment(s,r,c);if(a.problem.length){r.problem=a.problem;if(r.post===MAX_FIX){r.question=makeQuestion(r);r.phase='planning';break;}r.phase=r.pre===MAX_FIX?'post':'pre';break;}
   r.output={at:NOW(),part:geometry(r.candidate),title:r.candidate.title,partNo:r.candidate.partNo,material:r.candidate.material,brief:c.goal,acceptance:c.acceptance,constraints:c.constraints,analogue:a.analogue,margin:a.margin,rev:r.briefRev};
   log(r,'package','Build-and-test draft compiled','Dimensioned drawing, CAD model, bill of material, build sequence, inspection plan and evidence. No physical test or release approval.');
-  r.status='ready';r.finished=NOW();note(s,'Automated design loop compiled a draft build-and-test package.');break;
+  r.phase='planning';break;
+ }
+ case 'planning':{
+  const p=planDelivery(r,c);r.pipeline.planning=p;
+  log(r,'planning','Generated delivery work breakdown and ran the readiness check',p.stageResults.map(x=>x.name+': '+x.status).join('; ')+'. '+p.actions);
+  r.status=r.output?'ready':'human';r.finished=NOW();
+  if(r.status==='human')r.question=makeQuestion(r);
+  note(s,r.output?'Automated design and planning drafts ready for review.':'Automated plan documents the open engineering decision.');break;
  }
  default:r.status='error';r.question='The saved run had an unknown step. Restart it after review.';
  }
@@ -196,7 +246,7 @@ export function loopArchive(r){
  if(r.status!=='ready'||!r.output)throw Error('A build-and-test draft is not available yet.');
  const d={...r.output,body:'Deburr and inspect. Verify material condition against approved design inputs. Draft geometry only.'};
  const doc=runMarkdown(r);
- return zip([['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
+ return zip([...pipelineFiles(r.pipeline),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
 }
 export function comparisonSVG(r){
  const p=r.candidate,a=r.analogue;if(!p||!a?.values)return '';
@@ -206,7 +256,7 @@ export function comparisonSVG(r){
  return '<svg viewBox="0 0 245 87" role="img" aria-label="Same-scale reference and candidate top views" class="loop-comparison" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width=".8">'+top({w,h},7,a.holes||[])+top(p,129,p.holes)+'</g><g font-size="6" fill="currentColor"><text x="7" y="10">'+escape(a.holes?'Reference':'Reference outline only')+'</text><text x="129" y="10">Candidate</text></g></svg>';
 }
 export function runSummary(r){
- return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
+ return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,pipeline:r.pipeline??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
 }
 
 export async function liveResearch(r,c,{request=fetch}={}){
@@ -230,11 +280,12 @@ export async function liveResearch(r,c,{request=fetch}={}){
  }
 }
 export function validateRun(r){
- if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>30||r.records.length>80||r.problem.length>10||JSON.stringify(r).length>350000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
+ if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>30||r.records.length>80||r.problem.length>10||JSON.stringify(r).length>750000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
  if(r.journal.some(x=>!x||typeof x.summary!=='string'||typeof x.detail!=='string')||r.records.some(x=>!x||typeof x.title!=='string'||typeof x.use!=='string')||r.problem.some(x=>!x||typeof x.summary!=='string'))throw Error('Malformed automated design evidence in backup.');
  for(const p of [r.candidate,...(Array.isArray(r.science?.candidates)?r.science.candidates:[])].filter(Boolean)){
   if(!p||![p.w,p.h,p.t,p.tol,p.web].every(Number.isFinite)||!Array.isArray(p.holes)||p.holes.length>16||p.holes.some(x=>!Array.isArray(x)||x.length!==3||!x.every(Number.isFinite)))throw Error('Invalid saved loop geometry.');
  }
+ validatePipeline(r.pipeline);
  if(r.status==='ready'&&(!r.output||!r.candidate))throw Error('Missing automated design output.');
 }
 
@@ -243,7 +294,7 @@ export async function liveVisualResearch(r,c,options){
  if(c.loopShareVisual!=='on'||!q)return;
  try{
   const items=await lookupVisuals(q,options);
-  for(const x of items)if(!r.records.some(y=>y.url===x.url))r.records.push({id:'visual:'+x.url.split('=').at(-1),title:x.title,url:x.url,use:x.description+' · Check the original file and its license. No dimensions inferred.',status:'Visual reference lead'});
+  for(const x of items)if(!r.records.some(y=>y.url===x.url))r.records.push({id:'visual:'+x.url.split('=').at(-1),title:x.title,url:x.url,use:x.description+' · Check the original file and its license. No dimensions inferred.',status:'Visual reference lead',kind:'Visual reference',thumb:x.thumb});
   log(r,'research',items.length+' public image lead(s) recorded','Only the approved public image query was sent to Wikimedia Commons.');
  }catch{log(r,'research','Public image lookup unavailable','Continued with matching saved visual references. No image match was assumed.');}
 }

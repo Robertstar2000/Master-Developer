@@ -156,3 +156,29 @@ lookup on approval, explicitly approve the relevant public query in the
 brief. Do not put private details in a public query. Search results are
 leads, not verified specifications; inspect the original source and never
 derive dimensions from unscaled images.
+
+### Cited research, objectives, and delivery plan
+
+After approval, the Design loop compiles cited requirements and related
+visual references. Approved brief requirements control. Conflicting or
+unverified research items remain advisory, and publication metadata alone
+cannot create a specification. Public lookups still require an explicitly
+approved public query.
+
+Before engineering, a deterministic search inspired by [Tree of
+Thoughts](https://arxiv.org/abs/2305.10601) branches into alternative
+objective hypotheses, rejects branches that drop or override a brief
+requirement, and scores the remaining options for traceability,
+feasibility, and assumptions. The selection is a draft planning decision,
+not an experiment. The separate engineering science pass may still run
+for unresolved engineering blockers after the first four repair attempts.
+
+Selected objectives, controlling requirements, research candidates,
+and visual citations are forwarded automatically to the preliminary
+and detailed engineering stages. Once checked, Engineering passes the
+draft to Planning. The application generates and checks the work
+breakdown, dependencies, risks, decisions and readiness. It does not buy
+parts, contact people, build or test hardware, set invented dates, or
+approve release. Unsupported CAD still stops with a question and a
+closure plan. Download the plan by itself or with the build-and-test
+ZIP when supported.

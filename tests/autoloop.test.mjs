@@ -28,7 +28,7 @@ test('unsupported request makes four discovery passes, one honest science pass, 
  assert.equal(r.status,'human');assert.equal(r.pre,4);assert.equal(r.post,4);
  assert.equal(r.science.status,'not run');
  assert.equal(r.journal.filter(x=>x.phase.includes('Fix and reassess')).length,8);
- assert.deepEqual(r.journal.map(x=>x.phase).slice(6,9),['Fix and reassess','Science','Fix and reassess after science']);
+ const phases=r.journal.map(x=>x.phase),i=phases.indexOf('Science');assert.deepEqual(phases.slice(i-1,i+2),['Fix and reassess','Science','Fix and reassess after science']);
  assert.throws(()=>A.loopArchive(r),/not available/);
  const old=r.id;A.begin(s,{resume:true});assert.notEqual(s.designLoop.id,old);
  assert.equal(s.loopHistory[0].id,old);
