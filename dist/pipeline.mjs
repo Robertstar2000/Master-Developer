@@ -16,7 +16,7 @@ function reqKey(title){
 export function collectRequirements(s,r,c){
  const t=r.target??{id:r.brief,revision:r.briefRev,title:c.title,goal:c.goal,constraints:c.constraints,acceptance:c.acceptance};
  const sources=[{id:'BRIEF',title:'Approved brief r'+r.briefRev,url:null,note:t.title||'Design brief'},{id:'METHOD',...method,note:'Method only; not a source of geometry.'}];
- const addSource=x=>{const id='S'+String(sources.length-1).padStart(2,'0');sources.push({id,title:clip(x.title,220),url:goodUrl(x.url)||null,note:clip(x.use,450),sourceId:x.id||null});return id;};
+ const addSource=x=>{const id='S'+String(sources.length-1).padStart(2,'0');sources.push({id,title:clip(x.title,220),url:goodUrl(x.url)||null,note:clip(x.use,450),sourceId:x.id||null,provider:x.provider??null});return id;};
  const linkByRecord=new Map(),images=[],requirements=[],seen=new Set(),briefKeys=new Map();
  const push=(text,{authority,source,check,label,priority='candidate',status,sourceRecordId=null})=>{
   if(!cut(text)||requirements.length>=64)return;
@@ -51,7 +51,14 @@ export function collectRequirements(s,r,c){
   const key=reqKey(p.title)||reqKey(p.body),override=briefKeys.get(key);
   push(p.body,{authority:'research',source:tag,sourceRecordId:p.id,label:p.title,check:'Confirm applicability and verification with the source or its reviewer.',status:override?'brief takes priority over '+override:'candidate from the workspace register'});
  }
- for(const rec of (r.records??[]).slice(0,45)){
+ for(const rec of (r.records??[]).slice(0,60)){
+  if(Array.isArray(rec.measurements)&&rec.provider==='Crossref'){
+   for(const m of rec.measurements.slice(0,3)){
+    const k=reqKey(m),over=briefKeys.get(k);
+    push('Reported by the source abstract: '+m+'. Check applicability before adopting a value.',{authority:'research',source:linkByRecord.get(rec.id)||'METHOD',sourceRecordId:rec.id,label:'Published measurement candidate',check:'Confirm parameter, method and units in the original publication.',status:over?'brief takes priority over '+over:'candidate; not adopted'});
+   }
+   continue;
+  }
   if(/Unreviewed lead|Visual reference|Published method|metadata|look up|Owner-supplied geometry/i.test((rec.status||'')+' '+(rec.use||'')))continue;
   if(!/spec|evidence|approved|observed|derived|register|source record/i.test(rec.status||''))continue;
   for(const x of entries(rec.use).filter(y=>explicit(y)&&/\bshall\b|\bmust\b|maximum|minimum|nominal|tolerance|dimension/i.test(y)).slice(0,3)){
@@ -59,7 +66,7 @@ export function collectRequirements(s,r,c){
    push(x,{authority:'research',source:linkByRecord.get(rec.id)||'METHOD',sourceRecordId:rec.id,label:'Source-derived candidate',check:'Check exact units, revision, applicability and page before adoption.',status:over?'brief takes priority over '+over:'candidate; not adopted'});
   }
  }
- return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,rule:'The approved brief controls. Research candidates and conflicts travel with it but never alter controlling requirements automatically.'};
+ return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,selection:r.publicResearch??null,rule:'The approved brief controls. Research candidates and conflicts travel with it but never alter controlling requirements automatically.'};
 }
 export function pruneObjectives(h,{hasTemplate=false}={}){
  const mandatory=h.requirements.filter(x=>x.authority==='brief');
@@ -116,7 +123,7 @@ export function pipelineFiles(p={}){
  const refs=h.sources.map(s=>'- ['+s.id+'] '+(s.url?'['+s.title+']('+s.url+')':s.title)+' — '+s.note);
  const photos=h.images.map(a=>'- '+(a.url?'['+a.title+']('+a.url+')':a.title)+' ['+a.source+'] — '+a.caption);
  return [
-  ['01-research-requirements.md','# Research requirements · Brief r'+h.revision+'\n\n'+h.rule+'\n\n'+outList(table)+'\n\n## Images and drawings\n\n'+outList(photos)+'\n\n## Sources\n\n'+outList(refs)],
+  ['01-research-requirements.md','# Research requirements · Brief r'+h.revision+'\n\n'+h.rule+'\n\n'+(h.selection?h.selection.status+'\n\n'+outList(h.selection.lanes.map(v=>'- '+v.name+': '+v.accepted+' selected from '+v.seen+' · '+v.status))+'\n\n':'')+outList(table)+'\n\n## Images and drawings\n\n'+outList(photos)+'\n\n## Sources\n\n'+outList(refs)],
   ...(o?[['02-objectives.md','# Prioritized objectives\n\n'+o.method+'\n\n[Method reference]('+o.source.url+')\n\n'+o.scoring+'\n\n'+outList(o.selected.map(y=>'- '+y.rank+'. '+y.label+': '+y.outcome+' ('+y.requirements.join(', ')+')'))+'\n\n## Pruning record\n\n'+outList(o.candidates.map(y=>'- '+y.label+' · '+(y.score??'pruned')+' · '+y.reason))]]:[]),
   ...(e?[['03-engineering-handoff.json',JSON.stringify(e,null,2)]]:[]),
   ...(x?[['04-delivery-plan.md','# Project planning and execution readiness\n\n'+x.schedule+' '+x.actions+'\n\n'+outList(x.stageResults.map(y=>'- '+y.name+': '+y.status+' · '+y.evidence))+'\n\n## Work breakdown\n\n'+outList(x.tasks.map(y=>'- '+y.id+' '+y.name+' ('+y.status+'). After: '+(y.after.join(', ')||'none')+'. Decision owner: '+y.owner+'. '+y.proof))+'\n\n## Open decisions\n\n'+outList(x.issues.map(y=>'- '+y.summary+' '+y.decision))],['04-delivery-plan.json',JSON.stringify(x,null,2)]]:[])

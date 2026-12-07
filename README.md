@@ -182,3 +182,23 @@ parts, contact people, build or test hardware, set invented dates, or
 approve release. Unsupported CAD still stops with a question and a
 closure plan. Download the plan by itself or with the build-and-test
 ZIP when supported.
+
+### Automatic source selection
+
+For a new approval, Workbench proposes two short public queries derived from
+the brief's subject. The exact queries and destinations are visible beside
+**Approve handoff**. That one approval starts both lookups; no manual
+source search or selection is required. There is a local-only option for
+private work, and custom public queries are optional. Older approvals are
+not silently reused to send new queries.
+
+The loop ranks Crossref records and Commons images by relevance, rejects
+weak or malformed matches, removes duplicates, and brings selected
+records into requirements synthesis. With an available relevant abstract,
+it records explicitly named measurements as cited, advisory findings.
+A publication record with no usable measurement remains a lead. Image
+records retain creator and license metadata when supplied; images are
+not used to infer dimensions. The run shows how many results each source
+returned or whether a provider was unavailable, and continues to the
+engineering and planning stages using the evidence it actually has.
+These checks do not establish approval, applicability or physical results.

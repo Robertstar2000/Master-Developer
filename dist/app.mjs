@@ -1,3 +1,4 @@
+import {automaticPolicy,automaticResearch} from './automatic-evidence.mjs';
 import {pipelineFiles} from './pipeline.mjs';
 import {zip as pipelineZip} from './delivery-pack.mjs';
 import * as R from './research-target.mjs';
@@ -105,6 +106,10 @@ async function lookupTarget(lane,query){
  if(state!==project||R.researchTarget(state)?.id!==t.id||targetResults[lane]?.requestId!==requestId)return;
  targetResults[lane]={brief:t.id,requestId,query,rows,status};if(shown())render();
 }
+function publicResearchNotice(p){
+ if(p.mode==='local')return '<p class="tiny">Research stays local: saved evidence and published method references. No public query will be sent.</p>';
+ return '<p class="tiny">Approval runs automatic public research with these queries: <strong>Crossref:</strong> '+S(p.spec||'none')+' · <strong>Wikimedia Commons:</strong> '+S(p.visual||'none')+'. The rest of the brief and all private files stay here. To change the queries or keep research local, edit the saved brief before approving.</p>';
+}
 function loopInputs(o){
  const f=(n,l,p='')=>fld(n,l,o[n],{type:'number',placeholder:p});
  const af=(n,l,p='')=>fld(n,l,o[n],{area:true,placeholder:p});
@@ -115,10 +120,11 @@ function loopInputs(o){
  '<div class="row">'+f('loopTol','General tolerance ±mm')+f('loopWeb','Minimum web (mm)')+f('loopShift','Allowed hole-center movement (mm, default none)')+'</div>'+
  af('loopHoles','Through holes: X, Y, diameter in mm','One hole per line; origin is lower-left in top view.')+
  '<details><summary>Reference design comparison</summary>'+fld('loopAnalogUrl','Reference drawing URL',o.loopAnalogUrl)+fld('loopAnalog','Reference width, depth, thickness (mm)',o.loopAnalog)+af('loopAnalogHoles','Reference through-hole X, Y, diameter (optional)')+f('loopMatch','Maximum envelope difference (mm, optional)')+'<label class="check"><input type="checkbox" name="loopSeed" '+(o.loopSeed==='on'?'checked':'')+'> Use these reference dimensions and holes wherever the candidate inputs are blank</label></details>'+
- '<details><summary>Optional public literature lookup</summary><p>Only a short public query you approve is sent to Crossref. Do not enter anything confidential.</p>'+fld('loopPublicQuery','Public search query',o.loopPublicQuery)+
- '<label class="check"><input type="checkbox" name="loopShare" '+(o.loopShare==='on'?'checked':'')+'> Send this public query when I approve the brief</label></details>'+
+ '<label class="check"><input type="checkbox" name="loopLocalOnly" '+(o.loopLocalOnly==='on'?'checked':'')+'> Keep automatic research local; do not send public queries</label>'+
+ '<details><summary>Optional custom title search</summary><p>Only a short public query you approve is sent to Crossref. Do not enter anything confidential.</p>'+fld('loopPublicQuery','Public search query',o.loopPublicQuery)+
+ '<label class="check"><input type="checkbox" name="loopShare" '+(o.loopShare==='on'?'checked':'')+'> Use this custom query instead of the suggested Crossref subject</label></details>'+
  '<details><summary>Optional public image lookup</summary><p>Only a short public image query you approve is sent to Wikimedia Commons.</p>'+fld('loopPublicVisual','Public visual lookup query',o.loopPublicVisual)+
- '<label class="check"><input type="checkbox" name="loopShareVisual" '+(o.loopShareVisual==='on'?'checked':'')+'> Send this public image query when I approve the brief</label></details></details>';
+ '<label class="check"><input type="checkbox" name="loopShareVisual" '+(o.loopShareVisual==='on'?'checked':'')+'> Use this custom query instead of the suggested Wikimedia subject</label></details></details>';
 }
 
 function pipelineCards(r,sections=['research','objectives','engineering','planning']){
@@ -158,6 +164,7 @@ function loopView(){
  const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
  if(!r||!A.validRun(state,r))return card('Automated design loop','<p>'+S(approved?'Run the loop for the currently approved brief.':'Approve the design brief to start research automatically.')+'</p>'+
  (approved?b('Start design loop','loop-start'):act('Open design brief','stage','brief')));
+ const p=r.publicResearch;
  const names={running:'Running',paused:'Paused',ready:'Draft build-and-test package ready',human:'Human guidance needed',error:'Run stopped'};
  const links=r.records.map(x=>'<li>'+(E.goodUrl(x.url)?'<a href="'+S(E.goodUrl(x.url))+'" target="_blank" rel="noopener noreferrer">'+S(x.title)+'</a>':S(x.title))+' <small>'+S(x.status)+'</small></li>').join('');
  const list=r.journal.slice().reverse().map(x=>'<li><strong>'+S(x.phase)+' · '+S(x.summary)+'</strong><p>'+S(x.detail)+'</p></li>').join('');
@@ -171,13 +178,18 @@ function loopView(){
  if(r.status==='error')output+='<p class="result fail">'+S(r.question)+'</p>';
  if(r.status!=='running')output+=b('Download evidence log','loop-log','outline');
  if(r.pipeline?.research)output+=b('Download research and planning ZIP','loop-workflow-zip','outline');
+ if((r.status==='ready'||r.status==='human')&&!p){
+  const policy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});
+  output+=publicResearchNotice(policy)+b('Run updated automatic research','loop-research-again','outline');
+ }
  return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p><p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
+ (p?card('Automatic source selection','<p>'+S(p.status)+'</p>'+((p.lanes||[]).length?'<ul>'+p.lanes.map(z=>'<li>'+S(z.name+': '+z.accepted+' selected from '+z.seen+' results. '+z.status)+'</li>').join('')+'</ul>':'')+(r.pipeline?.research?.sources?.some(x=>x.provider)?'<p class="tiny">Selected leads and reported measurements are carried into the requirements package with citations.</p>':'')):'')+
  pipelineCards(r)+(a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
  (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
  card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
  card('Run log',list?'<ol>'+list+'</ol>':'<p>Starting research.</p>');
 }
-async function driveLoop({allowPublic=false}={}){
+async function driveLoop(){
  const project=state, run=project.designLoop;
  if(!run||run.status!=='running'||loopWorking===run)return;
  loopWorking=run;
@@ -186,7 +198,18 @@ async function driveLoop({allowPublic=false}={}){
    while(state===project&&project.designLoop===run&&run.status==='running'&&A.validRun(project,run)){
     const was=run.phase;
     A.advance(project);
-    if(was==='research'&&allowPublic){const c=E.current(project,'brief')?.briefSnapshot??{};await Promise.all([A.liveResearch(run,c),A.liveVisualResearch(run,c)]);allowPublic=false;}
+    if(was==='research'&&!run.publicResearch){
+     const p=run.researchPolicy?.brief===run.brief?run.researchPolicy:{mode:'local'};
+     const fetched=await automaticResearch(p);
+     if(state!==project||project.designLoop!==run||!A.validRun(project,run))break;
+     const {sources,...summary}=fetched;run.publicResearch=summary;
+     for(const x of sources){
+      const prior=run.records.find(y=>y.url===x.url||y.id===x.id);
+      if(!prior)run.records.push(x);
+      else if(x.measurements?.length&&!prior.measurements?.length)run.records.push({...x,id:'reported:'+x.id});
+     }
+     run.journal.push({phase:'Source selection',summary:fetched.status,detail:fetched.lanes.map(x=>x.name+': '+x.accepted+' selected, '+x.status).join('; ')||'No public queries were sent.',at:new Date().toISOString()});
+    }
     if(state!==project||project.designLoop!==run)break;
     if(!await show(undefined,{paint:tab==='loop'})){run.status='error';run.question='Automatic progress could not be saved. Export your workspace before proceeding.';if(tab==='loop')render();break;}
     if(run.status==='running')await new Promise(resolve=>setTimeout(resolve,160));
@@ -223,6 +246,7 @@ function stageView(){
   }
   if(r?.status==='draft'&&E.canStart(state,s.id)){
    body+=`<details open><summary>Review draft r${r.rev}</summary><p class="muted">Record a different reviewer and the checks they actually performed. The app records the declaration, not identity verification.</p>`+
+   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true})):'')+
    form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+b('Approve handoff'))+'</details>';
   }else if(r?.status==='draft'){
    body+=`<p class="tiny">Draft saved. Approve ${S(prev.name)} before approving this handoff.</p>`;
@@ -385,7 +409,7 @@ $('panel').addEventListener('submit',async e=>{
  case 'stage': E.save(state,state.focus,v.body,v.author);show('Revision saved for review.');break;
  case 'approve':{
   const brief=state.focus==='brief';state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);
-  if(brief){A.begin(state);tab='loop';if(await show('Brief approved. Design loop started.'))void driveLoop({allowPublic:true});}
+  if(brief){const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
   else await show('Handoff approved.');
   break;
  }
@@ -455,6 +479,7 @@ document.addEventListener('click',async e=>{
  }
  switch(k){
  case 'loop-images':showResearchImages=!showResearchImages;render();break;
+ case 'loop-research-again':{const run=A.begin(state,{resume:true,restart:true});if(!run)throw Error('Approve the brief first.');run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Automatic research started.'))void driveLoop();break;}
  case 'loop-start':{const r=A.begin(state,{resume:true});if(!r)throw Error('Approve the design brief first.');tab='loop';if(await show('Design loop started.'))void driveLoop();break;}
  case 'loop-pause':{if(state.designLoop?.status==='running'){state.designLoop.status='paused';await show('Design loop paused.');}break;}
  case 'loop-continue':{if(A.validRun(state)&&state.designLoop.status==='paused'){state.designLoop.status='running';if(await show('Design loop resumed.'))void driveLoop();}break;}

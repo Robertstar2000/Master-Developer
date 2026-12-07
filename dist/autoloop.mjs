@@ -21,10 +21,10 @@ const key=x=>JSON.stringify(x);
 const config=s=>current(s,'brief')?.briefSnapshot??s.brief??{};
 const stageLabel={research:'Research',synthesis:'Requirements synthesis',objectives:'Objective selection',handoff:'Engineering handoff',concept:'Preliminary engineering',design:'Detailed engineering',assess:'Assess',pre:'Fix and reassess',science:'Science',post:'Fix and reassess after science',package:'Build package',planning:'Project planning'};
 const makeQuestion=(r)=> (r.problem?.[0]?.ask||'What verified reference or measurable inputs should this design use?');
-export function begin(s,{resume=false}={}){
+export function begin(s,{resume=false,restart=false}={}){
  const b=current(s,'brief');if(!b||b.status!=='approved')return null;
  const old=s.designLoop;
- if(old?.brief===b.id&&old.recordId===s.id&&(!resume||!['human','paused','error'].includes(old.status)&&!(old.status==='ready'&&!old.pipeline?.planning)))return old;
+ if(!restart&&old?.brief===b.id&&old.recordId===s.id&&(!resume||!['human','paused','error'].includes(old.status)&&!(old.status==='ready'&&!old.pipeline?.planning)))return old;
  if(old){
   s.loopHistory=(s.loopHistory??[]).filter(x=>x.id!==old.id).slice(-7);
   s.loopHistory.push({...old,status:old.status==='running'?'superseded':old.status});
@@ -256,7 +256,7 @@ export function comparisonSVG(r){
  return '<svg viewBox="0 0 245 87" role="img" aria-label="Same-scale reference and candidate top views" class="loop-comparison" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width=".8">'+top({w,h},7,a.holes||[])+top(p,129,p.holes)+'</g><g font-size="6" fill="currentColor"><text x="7" y="10">'+escape(a.holes?'Reference':'Reference outline only')+'</text><text x="129" y="10">Candidate</text></g></svg>';
 }
 export function runSummary(r){
- return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,pipeline:r.pipeline??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
+ return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,publicResearch:r.publicResearch??null,pipeline:r.pipeline??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
 }
 
 export async function liveResearch(r,c,{request=fetch}={}){
