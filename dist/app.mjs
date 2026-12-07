@@ -1,3 +1,4 @@
+import {freeCadKit,freeCadLinks} from './freecad-kit.mjs';
 import {runStep,recordStep,reserveModelCall,MODEL_BUDGET} from './step-runner.mjs';
 import {automaticStage,syncHandoffs} from './auto-handoff.mjs';
 import {MODEL_TASKS,draftStage} from './stage-model.mjs';
@@ -265,7 +266,7 @@ async function writeRunEvidence(project,run){
 function loopView(){
  const r=state.designLoop,approved=['draft','approved'].includes(E.current(state,'brief')?.status);
  if(!r||!A.validRun(state,r))return card('Automated design loop','<p>'+S(approved?'Run the loop for the currently approved brief.':'Save the design brief to start automatically.')+'</p>'+
- (approved?b('Start design loop','loop-start'):act('Open design brief','stage','brief')));
+ (approved?b('Start design loop','loop-start'):act('Open design brief','stage','brief')))+card('FreeCAD drawing template',freeCadLinks+b('Download FreeCAD kit','loop-freecad-kit','outline'));
  const p=r.publicResearch;
  const active=automationProgress[r.phase]??['Design loop','Waiting for the next step'];
  const live=r.status==='running'||r.status==='paused';
@@ -293,6 +294,7 @@ function loopView(){
  (Object.values(r.steps??{}).length?card('Subtask status','<ul>'+Object.values(r.steps).map(x=>'<li>'+S(x.key)+' · '+S(x.state)+(x.detail?' — '+S(x.detail):'')+'</li>').join('')+'</ul>'):'')+
  (r.recoveryHints?.length?card('Blocker recovery','<ul>'+r.recoveryHints.map(x=>'<li>'+S(x.step)+': '+S(x.lookup||x.reason)+(x.citations?.length?' ['+S(x.citations.join(', '))+']':'')+'</li>').join('')+'</ul>'):'')+
  evidenceWriter(r)+(r.evidenceBrief?card('Draft Evidence brief','<details><summary>Read cited draft</summary><pre>'+S(r.evidenceBrief.body)+'</pre>'+act('Open the Evidence brief editor','stage','research')+'</details>'):'')+
+ card('FreeCAD drawing template',freeCadLinks+b(r.output?'Download FreeCAD kit with this part':'Download FreeCAD kit','loop-freecad-kit','outline'))+
  stageModelCards(r)+pipelineCards(r)+(a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
  (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
  card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
@@ -626,6 +628,12 @@ document.addEventListener('click',async e=>{
  if(k==='stage'){if(id)state.focus=id;tab='stage';render();$('panel').focus({preventScroll:true});return;}
  if(views.some(v=>v[0]===k)){tab=k;render();$('panel').focus({preventScroll:true});return;}
  try{
+ if(k==='studio-freecad-kit'||k==='studio-freecad-row'||k==='loop-freecad-kit'){
+  const row=k==='studio-freecad-row'?(state.studio?.drawings??[]).find(x=>x.id===id):k==='loop-freecad-kit'&&A.validRun(state)?state.designLoop.output:null;
+  if(k==='studio-freecad-row'&&!row)throw Error('The saved drawing was not found.');
+  download('Workbench-FreeCAD-Kit.zip',await freeCadKit(row),'application/zip');
+  flash('FreeCAD drawing kit downloaded.');return;
+ }
  if(k.startsWith('studio-')){
   if(k==='studio-page'){studioPage=id;studioDrawing=null;render();$('panel').focus({preventScroll:true});return;}
   if(k==='studio-cad-preview'){studioDrawing=state.studio?.drawings?.find(x=>x.id===id)||null;render();$('studio-cad-preview')?.scrollIntoView({block:'nearest'});return;}

@@ -104,7 +104,7 @@ function assessment(s,r,c){
  const {nominal,invalid}=pattern(c);
  const problem=[];
  const block=(id,summary,ask)=>problem.push({id,summary,ask});
- if(!nominal)block('scope','No supported design generator is selected. Evidence gaps can be assessed, but no part can be generated from this brief.','Can this use a flat, non-load-critical fixture plate? If not, supply a reviewed design or a supported geometry template.');
+ if(!nominal)block('scope','No supported design generator is selected. Evidence gaps can be assessed, but no part can be generated from this brief.','Choose the flat fixture template for a supported part, or use the FreeCAD drawing kit with your STEP model and attach the reviewed drawing as Engineering evidence.');
  else if(invalid||!nominal.material)block('inputs','The fixture geometry, tolerance or material is missing or malformed.','What stock material, nominal dimensions, tolerances and hole coordinates should govern the fixture?');
  else {
   const conflicts=controllingConflict(c,nominal);if(conflicts.length)block('brief-conflict',conflicts.join(' '),'Which controlling dimension should be kept? Revise and reapprove the brief before continuing.');

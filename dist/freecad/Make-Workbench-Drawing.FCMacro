@@ -1,0 +1,182 @@
+# -*- coding: utf-8 -*-
+"""Generate a local TechDraw draft from a selected STEP or Workbench plate snapshot."""
+import json
+import math
+import time
+from pathlib import Path
+
+import FreeCAD as App
+import Part
+import TechDraw
+
+LIMIT = 64 * 1024 * 1024
+
+def text(value, limit):
+    if not isinstance(value, str):
+        return ''
+    return ' '.join(value.split())[:limit]
+
+def plate(doc, data):
+    if not isinstance(data, dict) or data.get('format') != 'DesignLoopDrawing/1':
+        raise ValueError('Select Drawing parameters JSON exported by the Workbench.')
+    drawing = data['drawing']
+    p = drawing['part']
+    def numeric(v):
+        if type(v) not in (int, float) or not math.isfinite(v):
+            raise ValueError('Non-finite or non-numeric plate input.')
+        return v
+    w, h, t, tol, web = [numeric(p[x]) for x in ('w', 'h', 't', 'tol', 'web')]
+    if not all(.5 <= q <= 2000 for q in (w,h,t)) or min(tol, web) < 0:
+        raise ValueError('Unsupported plate envelope, tolerance, or web.')
+    holes = p['holes']
+    if not isinstance(holes, list) or len(holes) > 16:
+        raise ValueError('The plate must have at most 16 through holes.')
+    vals = [(numeric(v['x']),numeric(v['y']),numeric(v['d'])) for v in holes]
+    for i, (x,y,diam) in enumerate(vals):
+        if diam <= 0 or min(x,w-x,y,h-y)-diam/2 < web+2*tol-1e-8:
+            raise ValueError('A through hole violates edge clearance.')
+        if any(math.hypot(x-a,y-b)-(diam+c)/2 < web+3*tol-1e-8 for a,b,c in vals[:i]):
+            raise ValueError('Through holes violate minimum material web.')
+    base = doc.addObject('Part::Box', 'Blank')
+    base.Length, base.Width, base.Height = w,h,t
+    for i,(x,y,diam) in enumerate(vals,1):
+        cutter = doc.addObject('Part::Cylinder', 'HoleTool%02d' % i)
+        cutter.Radius,cutter.Height = diam/2,t+2
+        cutter.Placement.Base = App.Vector(x,y,-1)
+        cut = doc.addObject('Part::Cut', 'ThroughHole%02d' % i)
+        cut.Base,cut.Tool = base,cutter
+        if base.ViewObject:
+            base.ViewObject.Visibility = False
+            cutter.ViewObject.Visibility = False
+        base = cut
+    doc.recompute()
+    nominal = w*h*t - sum(math.pi*(d/2)**2*t for _,_,d in vals)
+    if abs(base.Shape.Volume-nominal)>max(.0001,nominal*.000001):
+        raise ValueError('FreeCAD shape volume differs from the approved parameter snapshot.')
+    notes = {
+      'Title':text(drawing.get('title'),48) or 'Fixture plate',
+      'PartNumber':text(drawing.get('partNo'),22) or 'UNASSIGNED',
+      'Revision':str(drawing.get('rev','DRAFT'))[:10],
+      'Material':text(drawing.get('material'),52) or 'Confirm material and finish',
+      'Note1':'Envelope: %g × %g × %g mm' % (w,h,t),
+      'Note2':'General tolerance ±%g mm; min web %g mm' % (tol,web),
+      'Note3':'%d through hole(s); see parameter snapshot.' % len(vals),
+      'Note4':'Verify hole centers from the stock datum.',
+      'Note5':'Inspect the blank and the mating interfaces.',
+      'Note6':'Do not scale drawing. No physical test.'
+    }
+    return base,notes
+
+def add_envelope_dimensions(doc,page,pump):
+    # Only rectangular through-hole snapshots have known envelope semantics.
+    front,top,right=doc.Front,doc.Top,doc.Right
+    deadline=time.monotonic()+4
+    while time.monotonic()<deadline and any(len(v.getVisibleVertexes())<4 for v in (front,top,right)):
+        pump()
+        time.sleep(.01)
+    def attach(name, kind, view, axis, x, y, outside='min'):
+        points=[]
+        for i in range(min(85,len(view.getVisibleVertexes()))):
+            q=view.getVertexBySelection('Vertex%d' % i).Point
+            points.append((q.x,q.y,i))
+        if len(points)<4:
+            raise ValueError('Projection is not ready for dimensions.')
+        other=1-axis
+        side=(min if outside=='min' else max)(q[other] for q in points)
+        edge=[q for q in points if abs(q[other]-side)<1e-7]
+        a,b=min(edge,key=lambda q:q[axis]),max(edge,key=lambda q:q[axis])
+        if a[2]==b[2]:
+            raise ValueError('Could not identify envelope endpoints.')
+        dim=doc.addObject('TechDraw::DrawViewDimension',name)
+        dim.Type=kind
+        dim.References2D=[(view,('Vertex%d' % a[2],'Vertex%d' % b[2]))]
+        page.addView(dim)
+        dim.X,dim.Y=x,y
+    if all(len(v.getVisibleVertexes())>=4 for v in (front,top,right)):
+        attach('WidthDimension','DistanceX',front,0,77,61)
+        attach('DepthDimension','DistanceY',top,1,42,154)
+        attach('ThicknessDimension','DistanceY',right,1,184,81,'max')
+        doc.recompute()
+
+def make_doc(template_path, source=None, scratch=None, pump=None):
+    doc = App.newDocument('WorkbenchDrawing')
+    try:
+        if scratch:  # Embedded Python has no desktop preferences or temp directory.
+            doc.TransientDir = str(scratch)
+        values = {}
+        model = None
+        if source:
+            source = Path(source)
+            if not source.is_file() or source.stat().st_size > LIMIT:
+                raise ValueError('Select a local file smaller than 64 MiB.')
+            ext = source.suffix.lower()
+            if ext == '.json':
+                model,values = plate(doc,json.loads(source.read_text(encoding='utf-8')))
+            elif ext in ('.step','.stp'):
+                model = doc.addObject('Part::Feature','ImportedSTEP')
+                model.Shape = Part.read(str(source))
+                model.Label = text(source.stem,70)
+                values = {'Title':text(source.stem,48),'Note1':'Imported STEP; confirm source and revision.','Note2':'Verify geometry, material and tolerances.'}
+            else:
+                raise ValueError('Choose a STEP file or Workbench drawing-parameters JSON.')
+            if model.Shape.isNull() or not model.Shape.isValid():
+                raise ValueError('The source did not produce a valid FreeCAD shape.')
+        page = doc.addObject('TechDraw::DrawPage','EngineeringSheet')
+        page.Label = 'A4 engineering drawing (draft)'
+        template = doc.addObject('TechDraw::DrawSVGTemplate','Template')
+        template.Template = str(template_path)
+        page.Template = template
+        if model:
+            box = model.Shape.BoundBox
+            # Conservative diagonal fit reserves room for callouts. All views share one scale.
+            span = math.sqrt(box.XLength**2+box.YLength**2+box.ZLength**2)
+            if not math.isfinite(span) or span <= 0:
+                raise ValueError('The model has no usable drawing envelope.')
+            scale = next((x for x in (2.,1.,.5,.2,.1,.05,.02,.01,.005,.002,.001,.0005,.0002,.0001) if span*x<=51), None)
+            if scale is None:
+                raise ValueError('Model is too large for this preset; use an appropriate sheet and scale.')
+            values['ScaleUnits'] = ('%g:1' % scale if scale>=1 else '1:%g' % (1/scale))+' / mm'
+            for label, direction, xdir, x, y in (
+                ('Top',(0,0,1),(1,0,0),77,154),
+                ('Front',(0,-1,0),(1,0,0),77,81),
+                ('Right',(1,0,0),(0,1,0),156,81),
+                ('Isometric',(1,-1,1),(1,1,0),237,154)):
+                v=doc.addObject('TechDraw::DrawViewPart',label)
+                v.Source=[model]
+                v.Direction=App.Vector(*direction)
+                v.XDirection=App.Vector(*xdir)
+                page.addView(v)
+                v.ScaleType='Custom'
+                v.Scale=scale
+                v.X,v.Y=x,y
+                v.HardHidden=label!='Isometric'
+        fields = dict(template.EditableTexts)
+        fields.update({k:v for k,v in values.items() if k in fields})
+        template.EditableTexts=fields
+        doc.recompute()
+        if pump and model and Path(source).suffix.lower()=='.json':
+            add_envelope_dimensions(doc,page,pump)
+        return doc,page,model
+    except Exception:
+        App.closeDocument(doc.Name)
+        raise
+
+def macro_main():
+    import FreeCADGui as Gui
+    from PySide import QtCore, QtWidgets
+    parent=Gui.getMainWindow()
+    # This transparent macro only opens user-selected local data; it makes no network requests.
+    template,_=QtWidgets.QFileDialog.getOpenFileName(parent,'Select Workbench-A4-TechDraw.svg','','TechDraw SVG (*.svg)')
+    if not template:
+        return
+    source,_=QtWidgets.QFileDialog.getOpenFileName(parent,'Choose STEP or plate JSON (Cancel makes a blank sheet)',str(Path(template).parent),'Drawing data (*.step *.stp *.json)')
+    try:
+        doc,page,model=make_doc(template,source or None,pump=QtCore.QCoreApplication.processEvents)
+        if page.ViewObject:
+            page.ViewObject.show()
+        QtWidgets.QMessageBox.information(parent,'Workbench drawing','Draft created in FreeCAD. Add or confirm associative dimensions and tolerances in TechDraw, then save as FCStd. No release is implied.')
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(parent,'Workbench drawing',str(exc))
+
+if __name__ == '__main__' and App.GuiUp:
+    macro_main()

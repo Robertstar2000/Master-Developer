@@ -1,3 +1,4 @@
+import {freeCadLinks} from './freecad-kit.mjs';
 import * as P from './studio.mjs';
 import * as D from './drawings.mjs';
 import * as C from './context.mjs';
@@ -34,9 +35,9 @@ function engineering(s,selection){
  disclosure('Add or revise a requirement',form('requirement',edit(s,'requirements')+title()+body('Measurable acceptance rule')+source()+opt('priority','Priority',[['must','Must'],['should','Should']]),'Save requirement'))+
  (mr.length?disclosure('Record a verification result',form('verification',selector(s,'requirements','requirement','Requirement')+row(opt('method','Method',['test','analysis','inspection','demonstration'].map(x=>[x,x])),opt('result','Result',[['planned','Planned'],['pass','Pass'],['fail','Fail']]))+field('reviewer','Reviewer','Required for pass or fail','text',false)+field('source','Evidence reference','Required for pass or fail','text',false)+body('Method or observed result'),'Save verification record')):''));
  const dr=P.latest(s,'drawings'), design=P.latest(s,'packages');
- return req+card('Engineering drawings','<p class="muted">Create a parametric rectangular plate with through holes. All exports are draft and use the same millimetre geometry. Review loads, manufacturing and tolerances independently.</p>'+
+ return card('FreeCAD drawing template',freeCadLinks+btn('Download FreeCAD kit','freecad-kit'))+req+card('Engineering drawings','<p class="muted">Create a parametric rectangular plate with through holes. All exports are draft and use the same millimetre geometry. Review loads, manufacturing and tolerances independently.</p>'+
  list(dr,x=>item(x.partNo+' · '+x.title,'Revision '+x.rev+' · '+[x.part.w,x.part.h,x.part.t].join(' × ')+' mm · '+x.material,
-  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+'</div>'),'No drawings saved.')+
+  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+btn('FreeCAD kit with this part','freecad-row',x.id)+'</div>'),'No drawings saved.')+
  (selection?'<div id="studio-cad-preview" class="drawing-preview"><img alt="Dimensioned three-view engineering drawing" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(D.svg(selection))+'"></div>':'')+
  disclosure('Create or revise a plate drawing',form('drawing',edit(s,'drawings')+row(field('partNo','Part number','PLATE-001'),title('Drawing title'))+field('material','Material','e.g. 6061-T6 aluminum')+
  row(field('w','Width (mm)','100','number'),field('h','Depth (mm)','60','number'))+row(field('t','Thickness (mm)','6','number'),field('tol','General tolerance ±mm','0.2','number'))+field('web','Minimum edge and hole web (mm)','3','number')+

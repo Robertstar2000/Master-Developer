@@ -248,3 +248,22 @@ items. A subtask error is retried once and recorded if it persists. The browser
 shows current progress, recovery attempts, and blockers that remain after the
 draft run. Closing the tab pauses execution; on reopening the browser resumes
 the last saved checkpoint. Reconnect the key if remote drafts are needed.
+
+
+### FreeCAD / TechDraw drawing kit
+
+Download from **Design loop** or **Project tools → Engineering**. The ZIP
+includes a native blank FCStd sheet, editable A4 SVG template, example
+parametric FCStd drawing, and a local FreeCAD macro. From a supported run
+or saved drawing, the ZIP can include the exact plate parameters; otherwise
+use a local STEP model or the blank sheet. The macro projects top/front/right
+and isometric views. For the fixture template, it checks the reconstructed
+volume and creates basic associative dimensions. Nothing is released or
+uploaded by the macro.
+
+Verified using installed FreeCAD 1.0's Python engine:
+```sh
+env PYTHONPATH=/usr/lib/freecad/lib LD_LIBRARY_PATH=/usr/lib/freecad/lib /usr/bin/python3 scripts/verify-freecad.py
+```
+The environment paths are for Debian with FreeCAD installed. On desktop use
+the bundled macro and see `dist/freecad/START-HERE.md`.
