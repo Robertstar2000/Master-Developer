@@ -17,3 +17,15 @@ Save a design brief to open Research immediately. Drafting can begin on a saved 
 Project context travels with Research, Development, Engineering, trials, and Delivery. The wiki stores versioned notes and small file artifacts, and links documents to stages, revisions, sources, blockers, trial outcomes, and tasks. The graph and Markdown wiki are exportable. Use workspace backup and restore to transfer the whole project between browsers or devices. No project records are written to the server, and anyone who has your unencrypted backup can read it.
 
 Projects are stored in IndexedDB, with a localStorage mirror of the most recent workspace. Old-format projects in the current browser are carried forward. This cannot recover text that was never saved or data cleared from a different browser or app.
+
+Every stage can read all project artifacts, including later outputs during an
+upstream correction. Drafts pin the artifacts and statuses available at save
+time. The live graph keeps older and stale outputs visible as such. The stage
+context export includes the full wiki, file bytes, draft/approved handoffs,
+trials, task state and graph. An operator can record a new source or decision as
+a correction and reopen only the affected stage and downstream stages.
+
+The supplied PM reference informed source-tagged tasks and draft-only reports.
+The supplied experimental iteration diagram informed baseline retention, matched
+comparisons, explicit review gates and recorded loopbacks. The workbench does
+not implement that diagram's background execution or automatic code changes.

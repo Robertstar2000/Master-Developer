@@ -6,7 +6,7 @@ export const STAGES=[
 {id:'review',name:'Review & delivery',team:'PM Accelerator',out:'Release decision',prompt:'Check acceptance criteria, blockers and source links. Draft the timeline and handoff. The operator decides what is approved.'}
 ];
 export const KEY='design-loop-workbench-v1';
-export const empty=()=>({schema:2,wiki:{notes:[],files:[]},id:crypto.randomUUID(),brief:null,records:[],active:{},sources:[],blockers:[],trials:[],checks:[],tasks:[],events:[],focus:'brief'});
+export const empty=()=>({schema:2,wiki:{notes:[],files:[],corrections:[]},id:crypto.randomUUID(),brief:null,records:[],active:{},sources:[],blockers:[],trials:[],checks:[],tasks:[],events:[],focus:'brief'});
 const stageIndex=s=>STAGES.findIndex(x=>x.id===s);
 const stamp=()=>new Date().toISOString();
 const uid=()=>crypto.randomUUID();
@@ -34,6 +34,20 @@ export function canDraft(state,s){
  const previous=current(state,STAGES[n-1].id), brief=current(state,'brief');
  return Boolean(brief && ['draft','approved'].includes(brief.status) && previous && ['draft','approved'].includes(previous.status));
 }
+export function pinnedContext(state){
+ const headSet=new Set(Object.values(state.active));
+ const refs=[
+  ...state.records.map(x=>({id:x.id,kind:'handoff',version:x.rev,stage:x.stage,status:x.status,current:headSet.has(x.id)})),
+  ...state.sources.map(x=>({id:x.id,kind:'evidence',status:x.kind,stage:x.stage})),
+  ...(state.wiki?.notes||[]).map(x=>({id:x.id,kind:'note',version:x.rev,stage:x.stage})),
+  ...(state.wiki?.files||[]).map(x=>({id:x.id,kind:'file',stage:x.stage})),
+  ...(state.wiki?.corrections||[]).map(x=>({id:x.id,kind:'correction',stage:x.to,status:'recorded'})),
+  ...state.trials.map(x=>({id:x.id,kind:'trial',status:x.pass?'recorded pass':'retained baseline',stage:'science'})),
+  ...state.blockers.map(x=>({id:x.id,kind:'blocker',stage:x.stage,status:x.status,title:x.title,evidence:x.evidence,resolution:x.resolution??null})),
+  ...state.tasks.map(x=>({id:x.id,kind:'task',stage:'review',status:x.status,title:x.title,owner:x.owner??'',due:x.due??'',last:x.last??'',source:x.source,depends:x.depends??''}))
+ ].filter(x=>x.id);
+ return {schema:'DesignLoopContext/1',at:stamp(),refs,events:state.events.map(x=>({at:x.at,message:x.message}))};
+}
 export function save(state,s,body,author='Operator'){
  if(!canDraft(state,s))throw Error('Save a usable preceding handoff first.');
  if(!body.trim())throw Error('Write the deliverable before saving.');
@@ -42,8 +56,8 @@ export function save(state,s,body,author='Operator'){
  const n=stageIndex(s);
  const p=n>0 ? current(state,STAGES[n-1].id) : null;
  const id=uid(), b=current(state,'brief');
- const refs=[...(state.sources||[]),...(state.wiki?.notes||[]),...(state.wiki?.files||[])].filter(x=>x.id&&(state.sources.includes(x)||[s,'all','brief'].includes(x.stage))).map(x=>x.id);
- const rec={id,stage:s,rev:state.records.filter(r=>r.stage===s).length+1,body:body.trim(),author:author.trim()||'Operator',from:p?.id??null,briefRef:s==='brief'?id:b?.id??null,supersedes:old?.id??null,wikiRefs:refs,status:'draft',at:stamp()};
+ const context=pinnedContext(state);
+ const rec={id,stage:s,rev:state.records.filter(r=>r.stage===s).length+1,body:body.trim(),author:author.trim()||'Operator',from:p?.id??null,briefRef:s==='brief'?id:b?.id??null,supersedes:old?.id??null,wikiRefs:context.refs.map(x=>x.id),context,status:'draft',at:stamp()};
  state.records.push(rec);state.active[s]=rec.id;note(state,`${s} draft r${rec.rev} saved`);return rec;
 }
 export function approve(state,s,reviewer,evidence){

@@ -3,7 +3,7 @@ const heading=id=>STAGES.find(x=>x.id===id)?.name??id;
 const root='wiki:project';
 export function hydrate(state){
  state.wiki??={notes:[],files:[]};
- state.wiki.notes??=[];state.wiki.files??=[];
+ state.wiki.notes??=[];state.wiki.files??=[];state.wiki.corrections??=[];
  state.sources.forEach(x=>{x.id??=crypto.randomUUID();x.stage??='research';});
  for(const r of state.records){
   if(r.stage==='brief'){r.briefRef=r.id;r.briefSnapshot??=null;}
@@ -31,6 +31,7 @@ export function graph(state){
  for(const x of state.tasks)n(x.id,'task',x.title,x.source,x.status,'review');
  for(const x of state.wiki.notes)n(x.id,'note',x.title+' r'+x.rev,x.body,'saved',x.stage);
  for(const x of state.wiki.files)n(x.id,'file',x.name,x.summary,'saved',x.stage);
+ for(const x of state.wiki.corrections)n(x.id,'correction',x.title,x.reason,'recorded',x.to);
  for(const x of STAGES){
   const a='stage:'+x.id, r=current(state,x.id), b=current(state,'brief');e(root,'contains',a);
   if(r)e(a,'current_revision',r.id);
@@ -40,6 +41,7 @@ export function graph(state){
  for(const x of state.sources)e('stage:'+(x.stage||'research'),'has_evidence',x.id);
  for(const x of state.wiki.notes){e('stage:'+x.stage,'documents',x.id);e(x.id,'supersedes',x.supersedes);}
  for(const x of state.wiki.files)e('stage:'+x.stage,'has_file',x.id);
+ for(const x of state.wiki.corrections){e('stage:'+x.from,'reported',x.id);e(x.id,'corrects','stage:'+x.to);for(const a of x.affected||[])e(x.id,'stales',a);}
  for(const x of state.blockers){e(x.id,'blocks','stage:'+x.stage);if(x.resolution){e(x.resolution.trialId,'resolves',x.id);e(x.resolution.trialId,'corrects','stage:'+x.resolution.from);}}
  for(const x of state.trials)e(x.id,'tests',x.blocker);
  for(const x of state.tasks){e('stage:review','tracks',x.id);e(x.id,'depends_on',x.depends);}
@@ -48,13 +50,25 @@ export function graph(state){
 export function stageContext(state,s){
  const b=current(state,'brief'),record=current(state,s),i=STAGES.findIndex(x=>x.id===s);
  const previous=i>0?current(state,STAGES[i-1].id):null;
- const relevant=[
-  ...state.sources,
-  ...state.wiki.notes.filter(x=>x.stage===s||x.stage==='brief'||x.stage==='all'),
-  ...state.wiki.files.filter(x=>x.stage===s||x.stage==='brief'||x.stage==='all')
- ];
+ const all=graph(state).nodes.filter(x=>x.kind!=='project'&&x.kind!=='stage');
+ const where=x=>x.stage==='all'?'shared':x.stage==='science'?'cross-stage':STAGES.findIndex(y=>y.id===x.stage)<i?'carried forward':STAGES.findIndex(y=>y.id===x.stage)>i?'feedback from a later stage':'this stage';
+ const relevant=all.map(x=>({...x,direction:where(x)}));
  const pinned=record?.briefRef?state.records.find(x=>x.id===record.briefRef):null;
  return {brief:b,pinned,previous,record,relevant};
+}
+export function projectPack(state,focus,{withFiles=true}={}){
+ return {format:'DesignLoopStagePack/1',stage:focus,projectId:state.id,brief:state.brief,
+  warning:'Context includes drafts, superseded artifacts and downstream feedback. Preserve statuses. No evidence or approval is implied by a link.',
+  graph:graph(state),pinnedInputs:current(state,focus)?.context??null,
+  stageOutputs:state.records,events:state.events,
+  evidence:state.sources,blockers:state.blockers,trials:state.trials,tasks:state.tasks,
+  wiki:{notes:state.wiki.notes,corrections:state.wiki.corrections,files:state.wiki.files.map(({data,...x})=>withFiles?{...x,data}:x)}};
+}
+export function addCorrection(state,{title,reason,from,to}){
+ const a=STAGES.findIndex(x=>x.id===from),b=STAGES.findIndex(x=>x.id===to);
+ if(!title?.trim()||!reason?.trim()||b<0||a<0||b>a)throw Error('Describe the change and choose the same or an earlier stage.');
+ const row={id:crypto.randomUUID(),title:title.trim(),reason:reason.trim(),from,to,at:new Date().toISOString(),affected:STAGES.slice(b).map(s=>current(state,s.id)?.id).filter(Boolean)};
+ state.wiki.corrections.push(row);return row;
 }
 export function addNote(state,{title,body,stage,base}){
  if(!title?.trim()||!body?.trim())throw Error('A wiki page needs a title and content.');
@@ -86,6 +100,7 @@ export function cleanImport(input){
   events:r=>r&&string(r.at,100)&&string(r.message,3000)
  };
  if(Object.entries(schemaRows).some(([k,v])=>state[k].some(r=>!v(r))))throw Error('The backup contains malformed evidence, tasks, or history.');
+ if(state.wiki?.corrections&&(!Array.isArray(state.wiki.corrections)||state.wiki.corrections.length>600||state.wiki.corrections.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.reason,15000)||!stage(x.from)||!stage(x.to)||!Array.isArray(x.affected))))throw Error('The backup contains invalid correction records.');
  if(state.wiki&&(!Array.isArray(state.wiki.notes)||!Array.isArray(state.wiki.files)||state.wiki.notes.length>300||state.wiki.files.length>30||
   state.wiki.notes.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.body,15000)||!Number.isInteger(x.rev)||!stage(x.stage)&&x.stage!=='all')||
   state.wiki.files.some(x=>!x||!id(x.id)||!string(x.name,300)||!string(x.summary,2000)||!string(x.data,360000)||!/^[A-Za-z0-9+/]*={0,2}$/.test(x.data)||!stage(x.stage)&&x.stage!=='all')))throw Error('The attached wiki entries are invalid.');

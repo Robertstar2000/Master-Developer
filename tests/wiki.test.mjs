@@ -42,3 +42,21 @@ test('an older local workspace migrates its brief and valid backup round-trips',
  assert.throws(()=>W.cleanImport({schema:2,id:'bad',active:[]}));
  assert.match(W.wikiMarkdown(recovered),/Preserve exact text/);
 });
+
+test('downstream outputs and trials return to the affected upstream stage without hiding their status',()=>{
+ const s=W.hydrate(E.empty());
+ for(const step of E.STAGES.slice(0,4)){E.save(s,step.id,'Output '+step.name,'Author');E.approve(s,step.id,'Reviewer','Evidence');}
+ const output=E.current(s,'engineer');
+ const b=E.registerBlocker(s,{title:'Limit exceeded',evidence:'Recorded fixture check',stage:'engineer'});
+ const t=E.recordTrial(s,{blocker:b.id,hypothesis:'Compare candidates',method:'Same bench method',source:'Log',author:'Scientist',units:'hours',baseline:10,candidate:15,threshold:2,noise:1,sameMethod:true,scopeOK:true,holdoutOK:true,regressionsOK:true});
+ E.acceptTrial(s,t.id,'Reviewer','research');
+ const ctx=W.stageContext(s,'research');
+ assert(ctx.relevant.some(x=>x.id===output.id&&x.status==='stale'&&x.direction==='feedback from a later stage'));
+ assert(ctx.relevant.some(x=>x.id===t.id));
+ const change=W.addCorrection(s,{title:'New source boundary',reason:'Source document',from:'review',to:'research'});
+ const fresh=E.save(s,'research','Revised research after feedback','Author');
+ assert(fresh.context.refs.some(x=>x.id===output.id&&x.status==='stale'));
+ assert(fresh.context.refs.some(x=>x.id===change.id));
+ assert.equal(W.projectPack(s,'research').trials[0].id,t.id);
+ assert(W.graph(s).edges.some(x=>x.from===change.id&&x.to===output.id&&x.rel==='stales'));
+});
