@@ -71,23 +71,19 @@ python scripts/engineering-export.py drawing.json fixture.step
 The script checks shape validity, analytic volume, and a STEP re-import. It
 does not verify engineering adequacy or make the part release-ready.
 
-No model, key, or automatic remote execution is enabled on the public site.
-For optional local drafts, choose **Project tools → Model handoff** and export
-a request. If you have a local Ollama process and have installed the models
-you choose:
+For optional CLI drafts, choose **Project tools → Model handoff** and export
+a request. Supply a limited-spend replacement key as
+`OPENROUTER_API_KEY` through your shell or secret manager, not a config file
+or command argument. Running this sends the request to OpenRouter.
 
 ```sh
-WORKBENCH_SMALL_MODEL=your-installed-small-model \
-  node scripts/local-draft.mjs extract model-request.json
+node scripts/openrouter-draft.mjs extract model-request.json
 ```
 
-Use `compare` for alternative comparison or `critique` for reviewer observations.
-Configure `WORKBENCH_REVIEW_MODEL` and explicitly opt in with
-`WORKBENCH_ALLOW_ESCALATION=1` for a larger fallback on rejected output.
-The router checks JSON structure and citation identifiers, not factual
-accuracy. The local runner records returned token counts per call. A job uses
-at most two model calls; deterministic operations make none. No model outputs
-are applied automatically.
+Use `compare` for alternatives or `critique` for reviewer observations.
+Every model draft uses `qwen/qwen4-35b-a3b` with no model failover. The
+router checks JSON structure and citation IDs, not factual accuracy.
+Deterministic calculations and CAD make no model calls.
 
 ### Verification and coverage
 
@@ -205,27 +201,17 @@ These checks do not establish approval, applicability or physical results.
 
 ### Evidence brief drafting
 
-Research now fills the **Evidence brief** field after source selection.
-On a device where the model has not been enabled, choose **Approve and
-draft with LLM**, or enable the model in **Evidence brief automation**.
-The first use downloads roughly 105 MB of open model/runtime files
-(SmolLM2-135M Instruct, Q3 GGUF and wllama); the prompt and generation
-stay on your device, without an API key. Future approved runs
-automatically use that preference on the same browser. A completed run
-can also be drafted again without repeating the engineering work.
+Research fills the **Evidence brief** after source selection. Under
+**Research → Evidence brief automation**, connect a limited-spend replacement
+OpenRouter key and authorize the described context sharing. The key never
+enters project state or exports; it is held only in the active tab and
+must be re-entered after reload. Disconnect to clear it and cancel pending
+inference from the tab. Approved runs use Qwen4 automatically while connected;
+completed research can be drafted again without repeating engineering.
 
-The model sees a capped set of selected source records and their IDs,
-not the whole project. The app rejects unknown citations and unsupported
-numeric output and preserves the original cited findings. If a device
-cannot load the model or the model fails validation, a clearly labeled
-source-only draft is retained. If a manual Evidence brief is already
-saved, it is never replaced; the generated draft remains separately
-viewable and accompanies the design ZIP.
-
-The Design loop also shows the active stage and subtask while the run is in
-progress. The Evidence brief model receives a bounded set of matching wiki
-records and graph links, alongside cited research. Its proposed verification
-check is passed to Engineering and Planning as a draft suggestion; it never
-satisfies a requirement, changes geometry, or certifies a result. Model files
-are cached when the browser allows it; a memory-only load avoids requiring
-free persistent cache space.
+The model sees the approved objective, a capped set of selected requirements
+and cited records, and relevant wiki/graph context. OpenRouter and its
+model provider receive that bounded prompt. If disconnected or a request
+fails, the Workbench retains a labeled source-only draft, not a substitute
+model. A manually saved brief is never overwritten. Suggestions are never
+counted as evidence of a passed engineering check.

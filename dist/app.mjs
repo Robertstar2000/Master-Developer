@@ -1,5 +1,6 @@
 import {searchContext as findGraphEvidence} from './context.mjs';
-import {preferenceKey,generateEvidenceBrief} from './evidence-brief.mjs';
+import {generateEvidenceBrief} from './evidence-brief.mjs';
+import {OPENROUTER_MODEL,validOpenRouterKey,openRouterDraft} from './openrouter.mjs';
 import {automaticPolicy,automaticResearch} from './automatic-evidence.mjs';
 import {pipelineFiles} from './pipeline.mjs';
 import {zip as pipelineZip} from './delivery-pack.mjs';
@@ -188,15 +189,16 @@ function evidenceGraph(project,run){
  const links=graph.edges.filter(x=>briefIds.has(x.from)||briefIds.has(x.to)).slice(0,8).map(x=>[briefIds.get(x.from)||x.from.startsWith('stage:')&&x.from||'related record',x.rel,briefIds.get(x.to)||x.to.startsWith('stage:')&&x.to||'related record']);
  return {records,links};
 }
-let localModelStatus='', evidenceWork=null;
-function modelEnabled(){try{return localStorage.getItem(preferenceKey)==='on';}catch{return false;}}
+let localModelStatus='', evidenceWork=null, openRouterKey='', modelAbort=null;
+function modelEnabled(){return Boolean(openRouterKey);}
 function evidenceWriter(r){
  const draft=r?.evidenceBrief;
- const status=localModelStatus||(draft?.status==='model'?'On-device model drafted this brief with citations.':draft?.status==='model-selected'?'The on-device model selected the lead source; the claims below come from saved evidence.':draft?.reason||'After approval, the Workbench fills this brief from the sources it selected.');
- const actions='<div class="actions">'+(!modelEnabled()?b('Enable on-device Evidence brief','evidence-model-enable','outline'):b('Turn off on-device drafting','evidence-model-off','outline'))+
- (modelEnabled()&&r?.pipeline?.research?b('Draft again with model','evidence-model-write','outline'):'')+'</div>';
- return card('Evidence brief automation','<p id="evidence-model-status" role="status">'+S(status)+'</p>'+actions+
- '<p class="tiny">The optional model downloads about 105 MB of model and runtime files once per device. It runs here without an API key; only model files are downloaded, not your project data. Review the generated draft before saving a formal revision.</p>');
+ const status=localModelStatus||(draft?.status==='model'?'A model drafted this brief with citations.':draft?.status==='model-selected'?'A model selected the lead source; findings come from saved evidence.':draft?.reason||'After approval, the Workbench fills this brief from the sources it selected.');
+ const actions=modelEnabled()?'<div class="actions">'+b('Disconnect OpenRouter','evidence-model-off','outline')+
+ (r?.pipeline?.research?b('Draft again with OpenRouter','evidence-model-write','outline'):'')+'</div>':
+ form('openrouter-connect','<label for="openrouter-key">OpenRouter API key for this tab</label><input id="openrouter-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required><label><input name="allowContext" type="checkbox" required> Allow Workbench to send the approved objective, selected requirements, cited source excerpts and relevant wiki/graph context to OpenRouter and its model provider for drafting.</label><div class="actions"><button type="submit">Connect OpenRouter</button></div>');
+ return card('Evidence brief automation','<p id="evidence-model-status" role="status">'+S(status)+'</p><p><code>'+OPENROUTER_MODEL+'</code> · OpenRouter</p>'+actions+
+ '<p class="tiny">Use a limited-spend key. It stays in this tab’s memory, not in saved projects or exports. Reloading clears it. OpenRouter may charge for requests. Without a connection the run uses cited sources only; it does not switch models.</p>');
 }
 function modelProgress(message){
  localModelStatus=message;
@@ -204,20 +206,19 @@ function modelProgress(message){
  const loop=$('loop-subtask');if(loop&&state.designLoop?.status==='running')loop.textContent=message;
 }
 async function writeRunEvidence(project,run){
- if(evidenceWork===run||!modelEnabled()||!run.pipeline?.research)return;
- evidenceWork=run;modelProgress('Drafting the Evidence brief on this device…');
+ if(evidenceWork||!modelEnabled()||!run.pipeline?.research)return;
+ evidenceWork=run;const controller=new AbortController();modelAbort=controller;
+ modelProgress('OpenRouter is drafting the cited Evidence brief…');
+ let failure;
  try{
   const draft=await generateEvidenceBrief(run,async(prompt,schema)=>{
-   const {writeEvidenceWithModel}=await import('./evidence-inference.mjs');
-   let timer;
-   try{return await Promise.race([writeEvidenceWithModel(prompt,schema,p=>modelProgress(typeof p==='string'?p:p===null?'Downloading on-device model…':'Downloading on-device model: '+p+'%')),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Device model timed out')),120000);})]);}
-   finally{clearTimeout(timer);}
+   try{return (await openRouterDraft({key:openRouterKey,prompt,schema,signal:controller.signal})).content;}
+   catch(err){failure=err.message;throw err;}
   },evidenceGraph(project,run));
-  if(state!==project||project.designLoop!==run||!A.validRun(project,run))return;
-  if(!modelEnabled())return;
-  if(draft)run.evidenceBrief=draft;
-  modelProgress(draft?.status==='model'?'Draft written by the on-device model.':draft?.status==='model-selected'?'Model selected the lead source for the cited draft.':draft?.reason||'No model draft was produced.');
- }finally{if(evidenceWork===run)evidenceWork=null;}
+  if(controller.signal.aborted||state!==project||project.designLoop!==run||!A.validRun(project,run))return;
+  if(draft){if(failure&&draft.status==='source-only')draft.reason=failure+' The cited source draft was retained.';run.evidenceBrief=draft;}
+  modelProgress(draft?.status==='model'?'Draft written by Qwen4 via OpenRouter.':draft?.status==='model-selected'?'Qwen4 selected the lead source for the cited draft.':draft?.reason||'No model draft was produced.');
+ }finally{if(evidenceWork===run)evidenceWork=null;if(modelAbort===controller)modelAbort=null;}
 }
 function loopView(){
  const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
@@ -318,8 +319,8 @@ function stageView(){
   }
   if(r?.status==='draft'&&E.canStart(state,s.id)){
    body+=`<details open><summary>Review draft r${r.rev}</summary><p class="muted">Record a different reviewer and the checks they actually performed. The app records the declaration, not identity verification.</p>`+
-   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}))+(modelEnabled()?'<p>On-device Evidence brief drafting is enabled.</p>':'<p>Choose <strong>Approve and draft with LLM</strong> to enable the on-device model (about 105 MB on first use).</p>'):'')+
-   form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+(s.id==='brief'&&!modelEnabled()?'<div class="actions"><button type="submit" name="draftWithModel" value="on">Approve and draft with LLM</button>'+b('Approve handoff')+'</div>':b('Approve handoff')))+'</details>';
+   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}))+(modelEnabled()?'<p>OpenRouter will draft the Evidence brief using Qwen4.</p>':'<p>To use Qwen4, connect your key under <strong>Research → Evidence brief automation</strong> first. Otherwise approval starts a source-only run.</p>'):'')+
+   form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+b('Approve handoff'))+'</details>';
   }else if(r?.status==='draft'){
    body+=`<p class="tiny">Draft saved. Approve ${S(prev.name)} before approving this handoff.</p>`;
   }else if(r?.status==='approved'){
@@ -473,6 +474,13 @@ $('panel').addEventListener('submit',async e=>{
  try{
  if(k?.startsWith('studio-')){const r=studioSubmit(state,k.slice(7),v); if(r.html&&$('studio-results'))$('studio-results').innerHTML=r.html;if(r.file)download(r.file.name,r.file.data,r.file.mime);if(r.saved){if(r.reopen)tab='stage';await show(r.reopen?'Change recorded. Earlier stage reopened.':'Project record saved.');}return;}
  switch(k){
+ case 'openrouter-connect':{
+  const input=f.querySelector('#openrouter-key'),key=input.value.trim();input.value='';
+  if(v.allowContext!=='on'||!validOpenRouterKey(key))throw Error('Enter a valid replacement OpenRouter key and allow the described context sharing.');
+  openRouterKey=key;
+  modelProgress('OpenRouter connected for this tab. Approve a brief to draft automatically.');
+  render();break;
+ }
  case 'brief':{
   const geometry=v.loopType==='plate'?[`Fixture plate: ${known(v.loopPart)} · ${known(v.loopMaterial)}`,`Nominal width × depth × thickness (mm): ${known(v.loopW)} × ${known(v.loopH)} × ${known(v.loopT)}`,`Tolerance ±${known(v.loopTol)} mm; minimum web ${known(v.loopWeb)} mm; allowed hole center movement ${v.loopShift||'0'} mm`,`Hole pattern (x, y, diameter in mm): ${v.loopHoles||'none entered'}`,`Reference seeding: ${v.loopSeed==='on'?'allowed for blank geometry':'off'}; reference envelope: ${known(v.loopAnalog)}; source: ${known(v.loopAnalogUrl)}`]:[];
  const summary=[`Design: ${v.goal}`,`Owner: ${v.owner}`,`Discipline: ${known(v.discipline)}`,`Constraints: ${known(v.constraints)}`,`Acceptance: ${v.acceptance}`,...geometry].join('\n');
@@ -481,7 +489,7 @@ $('panel').addEventListener('submit',async e=>{
  case 'stage': E.save(state,state.focus,v.body,v.author);show('Revision saved for review.');break;
  case 'approve':{
   const brief=state.focus==='brief';state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);
-  if(brief){if(e.submitter?.name==='draftWithModel'){try{localStorage.setItem(preferenceKey,'on');}catch{flash('Could not save the device setting.',true);}}const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
+  if(brief){const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
   else await show('Handoff approved.');
   break;
  }
@@ -550,14 +558,7 @@ document.addEventListener('click',async e=>{
   return;
  }
  switch(k){
- case 'evidence-model-enable':{
-  try{localStorage.setItem(preferenceKey,'on');}catch{throw Error('This browser cannot save the model setting.');}
-  const run=A.validRun(state)?state.designLoop:null;render();
-  if(run?.pipeline?.research){const project=state;await writeRunEvidence(project,run);if(state===project&&state.designLoop===run)await show('Evidence brief updated.');}
-  else {modelProgress('Enabled. The model downloads and drafts after the next brief approval.');}
-  break;
- }
- case 'evidence-model-off':{try{localStorage.removeItem(preferenceKey);}catch{}modelProgress('On-device drafting disabled. Existing drafts are kept.');render();break;}
+ case 'evidence-model-off':{openRouterKey='';modelAbort?.abort();modelProgress('OpenRouter disconnected. Existing drafts are kept.');render();break;}
  case 'evidence-model-write':{
   const run=A.validRun(state)?state.designLoop:null;if(!run?.pipeline?.research)throw Error('Run the approved research first.');const project=state;
   await writeRunEvidence(project,run);if(state===project&&state.designLoop===run)await show('Evidence brief updated.');break;

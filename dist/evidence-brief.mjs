@@ -1,4 +1,4 @@
-export const preferenceKey='workbench-evidence-model-v1';
+import {OPENROUTER_MODEL} from './openrouter.mjs';
 const t=(x,n=600)=>typeof x==='string'?x.trim().replace(/\s+/g,' ').slice(0,n):'';
 const url=x=>{try{const u=new URL(x);return /^https?:$/.test(u.protocol)?u.href:'';}catch{return '';}};
 export function briefContext(run,context={}){
@@ -55,7 +55,7 @@ function compose(c,model){
   '','Evidence and sources:',...(rows.length?rows.map(r=>'- ['+r.id+'] '+r.title+' — '+r.finding+(r.url?' ('+r.url+')':'')):['- No source evidence recorded.']),
   '','Engineering boundary: The approved brief controls. Source measurements and visual leads are advisory until reviewed; no physical result is inferred.'].join('\n');
 }
-export function sourceDraft(run,reason='On-device model not enabled.'){
+export function sourceDraft(run,reason='OpenRouter not connected.'){
  const c=briefContext(run);if(!c)return null;
  return {status:'source-only',reason,revision:c.revision,brief:c.brief,body:compose(c,null),at:new Date().toISOString()};
 }
@@ -66,6 +66,6 @@ export async function generateEvidenceBrief(run,infer,context={}){
   const raw=await infer(modelPrompt(c),modelSchema(c));
   const accepted=acceptModel(c,raw);
   if(!accepted)return sourceDraft(run,'Model returned no valid cited source; retained the source-only draft.');
-  return {status:accepted.summary?'model':'model-selected',model:'SmolLM2-135M Instruct (on this device)',primary:accepted.source,proposal:accepted.proposal||null,contextRefs:c.records.filter(x=>x.id.startsWith('W')).map(x=>({citation:x.id,recordId:x.recordId,title:x.title})),revision:c.revision,brief:c.brief,body:compose(c,accepted),at:new Date().toISOString()};
- }catch(err){console.warn('Workbench local model:',String(err?.message??err).slice(0,240));return sourceDraft(run,'The on-device model could not finish. The cited source draft was retained.');}
+  return {status:accepted.summary?'model':'model-selected',model:OPENROUTER_MODEL,primary:accepted.source,proposal:accepted.proposal||null,contextRefs:c.records.filter(x=>x.id.startsWith('W')).map(x=>({citation:x.id,recordId:x.recordId,title:x.title})),revision:c.revision,brief:c.brief,body:compose(c,accepted),at:new Date().toISOString()};
+ }catch{return sourceDraft(run,'OpenRouter did not finish. The cited source draft was retained.');}
 }

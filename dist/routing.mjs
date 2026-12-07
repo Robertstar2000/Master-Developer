@@ -1,7 +1,7 @@
 const modes={
  format:{tier:'none',ceiling:0,label:'Formatting, CAD geometry and calculations: local deterministic code'},
  extract:{tier:'small',ceiling:700,label:'Extract or summarize evidence from the supplied context'},
- compare:{tier:'small',ceiling:1000,label:'Compare alternatives, escalate only if validation fails'},
+ compare:{tier:'small',ceiling:1000,label:'Compare alternatives'},
  critique:{tier:'review',ceiling:1300,label:'Independent critique of a draft; returns observations, not approval'}
 };
 export function route(kind,opts={}){

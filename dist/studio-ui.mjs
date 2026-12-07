@@ -70,7 +70,7 @@ function delivery(s){
 }
 function models(s){
  return card('Use the smallest useful model',
- '<p>Formatting, statistics, drawing geometry and evidence lookup stay local without an LLM. Model jobs are opt-in handoffs. This hosted site never calls a model or stores your API key.</p><ul>'+['format','extract','compare','critique'].map(x=>{const p=route(x);return '<li>'+escape(p.label)+(p.output?' · up to '+p.output+' output tokens':'')+'</li>';}).join('')+'</ul>'+
+ '<p>Formatting, statistics, drawing geometry and evidence lookup stay local without an LLM. Export model handoffs for the optional CLI. Evidence brief drafting uses OpenRouter only after you connect your own key in this tab. The site does not store the key.</p><ul>'+['format','extract','compare','critique'].map(x=>{const p=route(x);return '<li>'+escape(p.label)+(p.output?' · up to '+p.output+' output tokens':'')+'</li>';}).join('')+'</ul>'+
  disclosure('Prepare a bounded model request',form('model',opt('stage','Stage',STAGES.map(x=>[x.id,x.name]))+field('query','Retrieve evidence about','e.g. prototype material')+field('limit','Context byte cap (default 12,000)','12000','number',false),'Build request'))+'<div id="studio-results"></div><p class="tiny">Use the JSON with the optional local runner in GitHub. It sends nothing until you run it on your machine. Review all drafts and citations.</p>');
 }
 export function studioView(s,page,selection){
