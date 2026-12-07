@@ -1,3 +1,4 @@
+import {sourceDraft} from './evidence-brief.mjs';
 import {collectRequirements,pruneObjectives,engineeringHandoff,planDelivery,pipelineFiles,validatePipeline} from './pipeline.mjs';
 import {researchTarget,researchLanes,lookupVisuals} from './research-target.mjs';
 import {current,note,goodUrl} from './engine.mjs';
@@ -187,6 +188,7 @@ export function advance(s){
  }
  case 'synthesis':{
   const d=collectRequirements(s,r,c);r.pipeline.research=d;
+  r.evidenceBrief=sourceDraft(r);
   log(r,'synthesis','Compiled cited engineering requirements and visual references',d.requirements.length+' requirements or candidates and '+d.images.length+' visual references. '+d.rule);
   r.phase='objectives';break;
  }
@@ -196,7 +198,9 @@ export function advance(s){
   r.phase='handoff';break;
  }
  case 'handoff':{
-  const h=engineeringHandoff(r.pipeline.research,r.pipeline.objectives);r.pipeline.engineering=h;
+  const h=engineeringHandoff(r.pipeline.research,r.pipeline.objectives);
+  if(r.evidenceBrief){h.evidenceDraft={status:r.evidenceBrief.status,primary:r.evidenceBrief.primary??null,contextRefs:r.evidenceBrief.contextRefs??[],proposedCheck:r.evidenceBrief.proposal??null};}
+  r.pipeline.engineering=h;
   log(r,'handoff','Passed objectives and requirements to Engineering',h.controls.length+' controlling brief requirements, '+h.candidates.length+' advisory research candidates, '+h.images.length+' visual references.');
   r.phase='concept';break;
  }
@@ -246,7 +250,7 @@ export function loopArchive(r){
  if(r.status!=='ready'||!r.output)throw Error('A build-and-test draft is not available yet.');
  const d={...r.output,body:'Deburr and inspect. Verify material condition against approved design inputs. Draft geometry only.'};
  const doc=runMarkdown(r);
- return zip([...pipelineFiles(r.pipeline),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
+ return zip([...pipelineFiles(r.pipeline),...(r.evidenceBrief?[['00-evidence-brief.md',r.evidenceBrief.body]]:[]),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
 }
 export function comparisonSVG(r){
  const p=r.candidate,a=r.analogue;if(!p||!a?.values)return '';
@@ -256,7 +260,7 @@ export function comparisonSVG(r){
  return '<svg viewBox="0 0 245 87" role="img" aria-label="Same-scale reference and candidate top views" class="loop-comparison" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width=".8">'+top({w,h},7,a.holes||[])+top(p,129,p.holes)+'</g><g font-size="6" fill="currentColor"><text x="7" y="10">'+escape(a.holes?'Reference':'Reference outline only')+'</text><text x="129" y="10">Candidate</text></g></svg>';
 }
 export function runSummary(r){
- return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,publicResearch:r.publicResearch??null,pipeline:r.pipeline??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
+ return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,evidenceBrief:r.evidenceBrief??null,publicResearch:r.publicResearch??null,pipeline:r.pipeline??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
 }
 
 export async function liveResearch(r,c,{request=fetch}={}){
@@ -286,6 +290,7 @@ export function validateRun(r){
   if(!p||![p.w,p.h,p.t,p.tol,p.web].every(Number.isFinite)||!Array.isArray(p.holes)||p.holes.length>16||p.holes.some(x=>!Array.isArray(x)||x.length!==3||!x.every(Number.isFinite)))throw Error('Invalid saved loop geometry.');
  }
  validatePipeline(r.pipeline);
+ if(r.evidenceBrief&&(!['model','model-selected','source-only'].includes(r.evidenceBrief.status)||r.evidenceBrief.brief!==r.brief||typeof r.evidenceBrief.body!=='string'||r.evidenceBrief.body.length>12000))throw Error('Invalid model evidence brief in backup.');
  if(r.status==='ready'&&(!r.output||!r.candidate))throw Error('Missing automated design output.');
 }
 

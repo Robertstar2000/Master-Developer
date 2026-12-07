@@ -109,7 +109,7 @@ export function planDelivery(r,c){
   row('P02','Review objectives, reference applicability, and research conflicts',['P01'],'Owner review pending',p.objectives?.id??'No objective record',reqs),
   row('P03',human?'Close geometry and evidence blockers':'Review generated drawings, stock, and interfaces',['P02'],human?'Blocked':'Owner review pending',human?issues.map(x=>x.id).join(', '):'Draft drawing package',reqs),
   row('P04','Plan and authorize prototype build',['P03'],'Not started','No order, fabrication, or external action was performed',reqs),
-  row('P05','Build prototype, inspect it, and record independent evidence',['P04'],'Not started','Test/inspection plan only; measurements not recorded',reqs),
+  row('P05','Build prototype, inspect it, and record independent evidence',['P04'],'Not started','Test/inspection plan only; measurements not recorded'+(h?.evidenceDraft?.proposedCheck?'. Review suggested check: '+h.evidenceDraft.proposedCheck:''),reqs),
   row('P06','Review measured results and disposition the release',['P05'],'Not started','Independent acceptance required',reqs)
  ];
  return {id:r.id+':planning',basedOn:h?.id??null,stageResults:[{name:'Work breakdown and dependencies',status:'Generated',evidence:'Predecessors and requirement links assigned in P01–P06.'},{name:'Risk and decision register',status:'Generated',evidence:issues.length+' unresolved engineering blocker(s) and '+(h?.candidates??[]).length+' research candidate(s) logged.'},{name:'Execution readiness check',status:human?'Blocked':'Draft checked',evidence:human?'No approved geometry for build.':'Draft engineering package present; build and test authorization still required.'}],

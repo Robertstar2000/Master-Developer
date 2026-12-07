@@ -202,3 +202,30 @@ not used to infer dimensions. The run shows how many results each source
 returned or whether a provider was unavailable, and continues to the
 engineering and planning stages using the evidence it actually has.
 These checks do not establish approval, applicability or physical results.
+
+### Evidence brief drafting
+
+Research now fills the **Evidence brief** field after source selection.
+On a device where the model has not been enabled, choose **Approve and
+draft with LLM**, or enable the model in **Evidence brief automation**.
+The first use downloads roughly 105 MB of open model/runtime files
+(SmolLM2-135M Instruct, Q3 GGUF and wllama); the prompt and generation
+stay on your device, without an API key. Future approved runs
+automatically use that preference on the same browser. A completed run
+can also be drafted again without repeating the engineering work.
+
+The model sees a capped set of selected source records and their IDs,
+not the whole project. The app rejects unknown citations and unsupported
+numeric output and preserves the original cited findings. If a device
+cannot load the model or the model fails validation, a clearly labeled
+source-only draft is retained. If a manual Evidence brief is already
+saved, it is never replaced; the generated draft remains separately
+viewable and accompanies the design ZIP.
+
+The Design loop also shows the active stage and subtask while the run is in
+progress. The Evidence brief model receives a bounded set of matching wiki
+records and graph links, alongside cited research. Its proposed verification
+check is passed to Engineering and Planning as a draft suggestion; it never
+satisfies a requirement, changes geometry, or certifies a result. Model files
+are cached when the browser allows it; a memory-only load avoids requiring
+free persistent cache space.

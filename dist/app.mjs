@@ -1,3 +1,5 @@
+import {searchContext as findGraphEvidence} from './context.mjs';
+import {preferenceKey,generateEvidenceBrief} from './evidence-brief.mjs';
 import {automaticPolicy,automaticResearch} from './automatic-evidence.mjs';
 import {pipelineFiles} from './pipeline.mjs';
 import {zip as pipelineZip} from './delivery-pack.mjs';
@@ -149,7 +151,7 @@ function pipelineCards(r,sections=['research','objectives','engineering','planni
  if(set.has('engineering')&&p.engineering){
   const h=p.engineering;
   out+=card('Engineering handoff', '<p>'+S(h.controls.length)+' controlling requirements, '+S(h.candidates.length)+' research candidates, and '+S(h.images.length)+' visual references forwarded automatically.</p>'+
-   '<p class="tiny">'+S(h.release)+'</p>'+items(h.targets,x=>S(x.label))+ (p.concept?'<p><strong>Preliminary design:</strong> '+S(p.concept.designFamily)+'</p>':'')+
+   '<p class="tiny">'+S(h.release)+'</p>'+(h.evidenceDraft?.proposedCheck?'<p><strong>Model-proposed check (not run):</strong> '+S(h.evidenceDraft.proposedCheck)+'</p>':'')+items(h.targets,x=>S(x.label))+ (p.concept?'<p><strong>Preliminary design:</strong> '+S(p.concept.designFamily)+'</p>':'')+
    '<p><strong>Detailed design:</strong> '+S(r.output?'Draft geometry and inspection plan ready':r.status==='human'?'Blocked; see open decisions':'Awaiting geometry or assessment')+'</p>');
  }
  if(set.has('planning')&&p.planning){
@@ -160,11 +162,71 @@ function pipelineCards(r,sections=['research','objectives','engineering','planni
  }
  return out;
 }
+
+
+const automationProgress={
+ research:['Research','Collect project evidence and select relevant publications and images'],
+ synthesis:['Research','Synthesize cited requirements and prepare the Evidence brief'],
+ objectives:['Development','Compare and prune objective hypotheses'],
+ handoff:['Engineering','Pin approved requirements and send the research package forward'],
+ concept:['Engineering','Screen the preliminary design against the brief'],
+ design:['Engineering','Generate detailed geometry where supported'],
+ assess:['Engineering','Check geometry, constraints, and blockers'],
+ pre:['Engineering','Research, repair, and reassess the blocker'],
+ science:['Engineering science','Test or screen a measurable blocker'],
+ post:['Engineering','Apply science findings and reassess'],
+ package:['Engineering','Compile the build and inspection package'],
+ planning:['Planning','Generate dependencies, risks, and readiness checks']
+};
+function evidenceGraph(project,run){
+ const h=run.pipeline?.research;
+ const q=[h?.target?.title,h?.target?.goal,'specifications verification evidence'].filter(Boolean).join(' ').slice(0,800);
+ const graph=W.graph(project);
+ const hits=findGraphEvidence(project,q,30).filter(x=>['note','file','evidence','drawings','correction'].includes(x.kind)).slice(0,3);
+ const records=hits.map((x,i)=>({id:'W0'+(i+1),recordId:x.id,title:x.title.slice(0,115),finding:x.snippet.slice(0,190)||x.body.slice(0,190),status:'Project wiki or graph record: '+x.status,priority:2,url:''}));
+ const briefIds=new Map(records.map(x=>[x.recordId,x.id]));
+ const links=graph.edges.filter(x=>briefIds.has(x.from)||briefIds.has(x.to)).slice(0,8).map(x=>[briefIds.get(x.from)||x.from.startsWith('stage:')&&x.from||'related record',x.rel,briefIds.get(x.to)||x.to.startsWith('stage:')&&x.to||'related record']);
+ return {records,links};
+}
+let localModelStatus='', evidenceWork=null;
+function modelEnabled(){try{return localStorage.getItem(preferenceKey)==='on';}catch{return false;}}
+function evidenceWriter(r){
+ const draft=r?.evidenceBrief;
+ const status=localModelStatus||(draft?.status==='model'?'On-device model drafted this brief with citations.':draft?.status==='model-selected'?'The on-device model selected the lead source; the claims below come from saved evidence.':draft?.reason||'After approval, the Workbench fills this brief from the sources it selected.');
+ const actions='<div class="actions">'+(!modelEnabled()?b('Enable on-device Evidence brief','evidence-model-enable','outline'):b('Turn off on-device drafting','evidence-model-off','outline'))+
+ (modelEnabled()&&r?.pipeline?.research?b('Draft again with model','evidence-model-write','outline'):'')+'</div>';
+ return card('Evidence brief automation','<p id="evidence-model-status" role="status">'+S(status)+'</p>'+actions+
+ '<p class="tiny">The optional model downloads about 105 MB of model and runtime files once per device. It runs here without an API key; only model files are downloaded, not your project data. Review the generated draft before saving a formal revision.</p>');
+}
+function modelProgress(message){
+ localModelStatus=message;
+ const el=$('evidence-model-status');if(el)el.textContent=message;
+ const loop=$('loop-subtask');if(loop&&state.designLoop?.status==='running')loop.textContent=message;
+}
+async function writeRunEvidence(project,run){
+ if(evidenceWork===run||!modelEnabled()||!run.pipeline?.research)return;
+ evidenceWork=run;modelProgress('Drafting the Evidence brief on this device…');
+ try{
+  const draft=await generateEvidenceBrief(run,async(prompt,schema)=>{
+   const {writeEvidenceWithModel}=await import('./evidence-inference.mjs');
+   let timer;
+   try{return await Promise.race([writeEvidenceWithModel(prompt,schema,p=>modelProgress(typeof p==='string'?p:p===null?'Downloading on-device model…':'Downloading on-device model: '+p+'%')),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Device model timed out')),120000);})]);}
+   finally{clearTimeout(timer);}
+  },evidenceGraph(project,run));
+  if(state!==project||project.designLoop!==run||!A.validRun(project,run))return;
+  if(!modelEnabled())return;
+  if(draft)run.evidenceBrief=draft;
+  modelProgress(draft?.status==='model'?'Draft written by the on-device model.':draft?.status==='model-selected'?'Model selected the lead source for the cited draft.':draft?.reason||'No model draft was produced.');
+ }finally{if(evidenceWork===run)evidenceWork=null;}
+}
 function loopView(){
  const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
  if(!r||!A.validRun(state,r))return card('Automated design loop','<p>'+S(approved?'Run the loop for the currently approved brief.':'Approve the design brief to start research automatically.')+'</p>'+
  (approved?b('Start design loop','loop-start'):act('Open design brief','stage','brief')));
  const p=r.publicResearch;
+ const active=automationProgress[r.phase]??['Design loop','Waiting for the next step'];
+ const live=r.status==='running'||r.status==='paused';
+ const progress=live?'<section class="result" role="status" aria-live="polite"><strong>Current stage: '+S(r.activeStage||active[0])+'</strong><p>Subtask: <span id="loop-subtask">'+S(r.activeSubtask||active[1])+'</span></p></section>':'<p class="tiny">Last completed: '+S(r.journal.at(-1)?.phase||'No step recorded')+'</p>';
  const names={running:'Running',paused:'Paused',ready:'Draft build-and-test package ready',human:'Human guidance needed',error:'Run stopped'};
  const links=r.records.map(x=>'<li>'+(E.goodUrl(x.url)?'<a href="'+S(E.goodUrl(x.url))+'" target="_blank" rel="noopener noreferrer">'+S(x.title)+'</a>':S(x.title))+' <small>'+S(x.status)+'</small></li>').join('');
  const list=r.journal.slice().reverse().map(x=>'<li><strong>'+S(x.phase)+' · '+S(x.summary)+'</strong><p>'+S(x.detail)+'</p></li>').join('');
@@ -182,8 +244,9 @@ function loopView(){
   const policy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});
   output+=publicResearchNotice(policy)+b('Run updated automatic research','loop-research-again','outline');
  }
- return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p><p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
+ return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p>'+progress+'<p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
  (p?card('Automatic source selection','<p>'+S(p.status)+'</p>'+((p.lanes||[]).length?'<ul>'+p.lanes.map(z=>'<li>'+S(z.name+': '+z.accepted+' selected from '+z.seen+' results. '+z.status)+'</li>').join('')+'</ul>':'')+(r.pipeline?.research?.sources?.some(x=>x.provider)?'<p class="tiny">Selected leads and reported measurements are carried into the requirements package with citations.</p>':'')):'')+
+ evidenceWriter(r)+(r.evidenceBrief?card('Draft Evidence brief','<details><summary>Read cited draft</summary><pre>'+S(r.evidenceBrief.body)+'</pre>'+act('Open the Evidence brief editor','stage','research')+'</details>'):'')+
  pipelineCards(r)+(a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
  (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
  card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
@@ -197,7 +260,15 @@ async function driveLoop(){
   try{
    while(state===project&&project.designLoop===run&&run.status==='running'&&A.validRun(project,run)){
     const was=run.phase;
+    const stage=automationProgress[was]??['Design loop','Continuing'];
+    [run.activeStage,run.activeSubtask]=stage;
+    if(tab==='loop')render();
     A.advance(project);
+    if(was==='synthesis'&&modelEnabled()){
+     run.activeSubtask='Use the model to draft from cited evidence, wiki records, and graph links';
+     if(tab==='loop')render();
+     await writeRunEvidence(project,run);
+    }
     if(was==='research'&&!run.publicResearch){
      const p=run.researchPolicy?.brief===run.brief?run.researchPolicy:{mode:'local'};
      const fetched=await automaticResearch(p);
@@ -226,6 +297,7 @@ async function driveLoop(){
 }
 function stageView(){
  const s=E.STAGES.find(x=>x.id===state.focus), brief=state.brief||{}, r=E.current(state,s.id), prev=E.STAGES[E.STAGES.indexOf(s)-1], upstream=prev&&E.current(state,prev.id);
+ const generated=s.id==='research'&&A.validRun(state)?state.designLoop.evidenceBrief:null;
  let body=`<p class="muted">${S(s.prompt)}</p>`;
  if(!E.canDraft(state,s.id)){
   body+=`<p class="result fail">Manual handoff: waiting for a saved ${S(prev.name)} handoff.</p>${act('Go to '+prev.name,'stage',prev.id)}`;
@@ -240,14 +312,14 @@ function stageView(){
   }else{
    const promptState=r?.status==='stale'?'The earlier text is provided for revision. Saving pins it to the newly approved predecessor.':'A draft becomes a handoff only after review.';
    body+=`<p class="tiny">${S(promptState)}</p>`+
-    form('stage',fld('body',s.out,r?.body,{area:true,tall:true,req:true,placeholder:s.prompt})+
+    form('stage',fld('body',s.out,r?.body??generated?.body,{area:true,tall:true,req:true,placeholder:s.prompt})+
      fld('author','Draft author',r?.author||'Operator',{req:true})+
      `<div class="actions">${b('Save new revision')}${b('Build a starter draft','starter','outline')}${b('Copy AI handoff prompt','prompt','outline')}${s.id==='research'?b('Find papers','evidence','outline'):''}${s.id==='engineer'?b('Open science loop','science','outline'):''}</div>`);
   }
   if(r?.status==='draft'&&E.canStart(state,s.id)){
    body+=`<details open><summary>Review draft r${r.rev}</summary><p class="muted">Record a different reviewer and the checks they actually performed. The app records the declaration, not identity verification.</p>`+
-   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true})):'')+
-   form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+b('Approve handoff'))+'</details>';
+   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}))+(modelEnabled()?'<p>On-device Evidence brief drafting is enabled.</p>':'<p>Choose <strong>Approve and draft with LLM</strong> to enable the on-device model (about 105 MB on first use).</p>'):'')+
+   form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+(s.id==='brief'&&!modelEnabled()?'<div class="actions"><button type="submit" name="draftWithModel" value="on">Approve and draft with LLM</button>'+b('Approve handoff')+'</div>':b('Approve handoff')))+'</details>';
   }else if(r?.status==='draft'){
    body+=`<p class="tiny">Draft saved. Approve ${S(prev.name)} before approving this handoff.</p>`;
   }else if(r?.status==='approved'){
@@ -262,7 +334,7 @@ function stageView(){
  if(s.id==='develop'||s.id==='engineer')right+=`<details><summary>Engineering handoff checklist</summary><ul><li>Feasibility and alternatives</li><li>Preliminary design and trade study</li><li>Detailed design and interfaces</li><li>Verification, validation and design review</li></ul></details>`;
  const run=A.validRun(state)?state.designLoop:null;
  const sections={research:['research','objectives'],develop:['objectives','engineering'],engineer:['engineering'],review:['planning']}[s.id];
- return (s.id==='research'?researchView():'')+(run&&sections?pipelineCards(run,sections):'')+two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
+ return (s.id==='research'?researchView()+evidenceWriter(A.validRun(state)?state.designLoop:null)+(generated&&r?.body?card('Generated Evidence brief preserved','<details><summary>Read generated draft without overwriting your revision</summary><pre>'+S(generated.body)+'</pre></details>'):''):'')+(run&&sections?pipelineCards(run,sections):'')+two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
 }
 function evidenceView(){
  const list=state.sources.map(x=>`<div class="item"><strong>${S(x.title)}</strong> <span class="badge">${S(x.kind)}</span><div class="tiny">${S(x.note)}</div>${x.url?`<a href="${S(x.url)}" target="_blank" rel="noopener noreferrer">Open source</a>`:''}</div>`).join('');
@@ -409,7 +481,7 @@ $('panel').addEventListener('submit',async e=>{
  case 'stage': E.save(state,state.focus,v.body,v.author);show('Revision saved for review.');break;
  case 'approve':{
   const brief=state.focus==='brief';state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);
-  if(brief){const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
+  if(brief){if(e.submitter?.name==='draftWithModel'){try{localStorage.setItem(preferenceKey,'on');}catch{flash('Could not save the device setting.',true);}}const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
   else await show('Handoff approved.');
   break;
  }
@@ -478,6 +550,18 @@ document.addEventListener('click',async e=>{
   return;
  }
  switch(k){
+ case 'evidence-model-enable':{
+  try{localStorage.setItem(preferenceKey,'on');}catch{throw Error('This browser cannot save the model setting.');}
+  const run=A.validRun(state)?state.designLoop:null;render();
+  if(run?.pipeline?.research){const project=state;await writeRunEvidence(project,run);if(state===project&&state.designLoop===run)await show('Evidence brief updated.');}
+  else {modelProgress('Enabled. The model downloads and drafts after the next brief approval.');}
+  break;
+ }
+ case 'evidence-model-off':{try{localStorage.removeItem(preferenceKey);}catch{}modelProgress('On-device drafting disabled. Existing drafts are kept.');render();break;}
+ case 'evidence-model-write':{
+  const run=A.validRun(state)?state.designLoop:null;if(!run?.pipeline?.research)throw Error('Run the approved research first.');const project=state;
+  await writeRunEvidence(project,run);if(state===project&&state.designLoop===run)await show('Evidence brief updated.');break;
+ }
  case 'loop-images':showResearchImages=!showResearchImages;render();break;
  case 'loop-research-again':{const run=A.begin(state,{resume:true,restart:true});if(!run)throw Error('Approve the brief first.');run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Automatic research started.'))void driveLoop();break;}
  case 'loop-start':{const r=A.begin(state,{resume:true});if(!r)throw Error('Approve the design brief first.');tab='loop';if(await show('Design loop started.'))void driveLoop();break;}
