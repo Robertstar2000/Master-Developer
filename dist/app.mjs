@@ -1,3 +1,4 @@
+import * as R from './research-target.mjs';
 import * as A from './autoloop.mjs';
 import {svg as drawingSvg} from './drawings.mjs';
 import {handbook,stageGuidance,guidanceText} from './guidance.mjs';
@@ -13,8 +14,8 @@ const iso=()=>new Date().toISOString().slice(0,10);
 const statusText={ready:'Ready',locked:'Waiting',draft:'Draft',approved:'Approved',stale:'Needs revision'};
 let state=Store.localSnapshot()||E.empty(), tab=new URLSearchParams(location.search).get('view')==='guide'?'guide':'stage', results=[], resultStatus='', lastQuery='', report='', calc='', lastTrial=null;
 let persistence='Ready to save', projectList=[], wikiFilter='', editNoteId='', writeQueue=Promise.resolve(), userChanged=false;
-let studioPage='overview', studioDrawing=null, loopWorking=null;
-function resetScratch(){results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
+let studioPage='overview', studioDrawing=null, loopWorking=null, targetResults={}, targetSeq=0;
+function resetScratch(){targetResults={};targetSeq++;results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
 const views=[['stage','Current stage'],['loop','Design loop'],['studio','Project tools'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources'],['guide','Process guide']];
 const refs=[
  ['PM Accelerator','Robertstar2000/project-management-accelerator--production-version','e36aa1f07ee358aa90bdd953b4faa2a4a3a72e0a','Nine delivery phases; supplemented with the source-backed risk brief from the supplied reference.'],
@@ -60,6 +61,48 @@ function guideView(){
  return card('Process guide','<p>Two playbooks, one review loop. These are drafting and review instructions, not permission to run unattended work.</p>')+
  handbook.map(x=>card(x.title,'<ol>'+x.steps.map(y=>'<li>'+S(y)+'</li>').join('')+'</ol>')).join('');
 }
+
+function researchView(){
+ const t=R.researchTarget(state);
+ if(!t)return card('Research target','<p>No saved design brief yet.</p>'+act('Open design brief','stage','brief'));
+ const lanes=R.researchLanes(state,t);
+ const local=items=>items.length?items.map(x=>'<div class="item"><strong>'+S(x.title)+'</strong><p class="tiny">'+S(x.excerpt)+'</p>'+
+ (x.url?'<a href="'+S(x.url)+'" target="_blank" rel="noopener noreferrer">Open source</a>':x.kind==='file'?act('Download reference file','file-download',x.id):'')+'</div>').join(''):'<p class="tiny">No matching saved references yet.</p>';
+ function renderLane(k,title,description,suggested,items){
+  const v=targetResults[k]?.brief===t.id?targetResults[k]:{},q=v.query||suggested;
+  const fallback=k==='specs'?R.technicalSearchLink(q):R.visualSearchLink(q);
+  const lead=(x,i)=>'<div class="item research-result">'+(R.commonsThumb(x.thumb)?'<img class="research-thumb" src="'+S(R.commonsThumb(x.thumb))+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+  '<div><strong>'+S(x.title)+'</strong><p class="tiny">'+S(x.description)+'</p><div class="actions"><a href="'+S(E.goodUrl(x.url))+'" target="_blank" rel="noopener noreferrer">Inspect source</a>'+act('Save research lead','target-save',k+':'+i)+'</div></div></div>';
+  return card(title,'<p>'+S(description)+'</p>'+form('target-'+k,fld('query',k==='specs'?'Public specifications query':'Public image query',q,{req:true})+b(k==='specs'?'Search publications':'Find reference images'))+
+  '<p><a href="'+S(fallback)+'" target="_blank" rel="noopener noreferrer">'+(k==='specs'?'Open web search for datasheets':'Open Commons image search')+'</a></p>'+
+  (v.status?'<p role="status" class="tiny">'+S(v.status)+'</p>':'')+(v.rows||[]).map(lead).join('')+'<details '+(items.length?'open':'')+'><summary>Matching saved references ('+items.length+')</summary>'+local(items)+'</details>');
+ }
+ const shortlist='<p class="tiny">Queries are suggestions. Edit them before sending if the brief is private. The full brief, constraints, and acceptance criteria stay in the workspace.</p>';
+ return card('Research target','<p><strong>'+S(t.title)+'</strong> <span class="badge">Brief r'+t.revision+' · '+S(t.status)+'</span></p><p>'+S(t.goal)+'</p>'+
+ '<details><summary>Constraints and acceptance criteria</summary><p><strong>Constraints:</strong> '+S(t.constraints||'Not recorded')+'</p><p><strong>Acceptance:</strong> '+S(t.acceptance||'Not recorded')+'</p></details>'+shortlist)+
+ two(renderLane('specs','Specifications and comparable designs','Look for dimensions, materials, interfaces, tolerances, and test evidence. Publication results are leads, not verified specifications.',t.specQuery,lanes.specs),
+ renderLane('visuals','Images and drawing references','Look for relevant photos, diagrams, and views. Check the source and license before using an image. Do not infer dimensions from an unscaled image.',t.visualQuery,lanes.visuals));
+}
+async function lookupTarget(lane,query){
+ const t=R.researchTarget(state);if(!t)throw Error('Save a brief before researching.');
+ const project=state,requestId=++targetSeq;
+ query=query.trim().slice(0,160);if(!query)throw Error('Enter a public query.');
+ targetResults[lane]={brief:t.id,requestId,query,rows:[],status:'Searching…'};
+ const shown=()=>tab==='evidence'||tab==='stage'&&state.focus==='research';
+ if(shown())render();
+ let rows=[],status='';
+ try{
+  rows=await (lane==='specs'?R.lookupSpecs:R.lookupVisuals)(query);
+  let used=query;
+  if(lane==='visuals'&&!rows.length&&query.split(/\s+/).length>3&&state===project&&R.researchTarget(state)?.id===t.id&&targetResults[lane]?.requestId===requestId){
+   used=query.split(/\s+/).slice(0,3).join(' ');rows=await R.lookupVisuals(used);
+  }
+  status=rows.length?rows.length+' candidate sources'+(used===query?'':' for “'+used+'”')+'. Check relevance before relying on them.':'No matches. Try a shorter part or design term.';
+ }
+ catch(err){status='Search unavailable: '+String(err.message||err).slice(0,150)+' The source search link is still available.';}
+ if(state!==project||R.researchTarget(state)?.id!==t.id||targetResults[lane]?.requestId!==requestId)return;
+ targetResults[lane]={brief:t.id,requestId,query,rows,status};if(shown())render();
+}
 function loopInputs(o){
  const f=(n,l,p='')=>fld(n,l,o[n],{type:'number',placeholder:p});
  const af=(n,l,p='')=>fld(n,l,o[n],{area:true,placeholder:p});
@@ -71,7 +114,9 @@ function loopInputs(o){
  af('loopHoles','Through holes: X, Y, diameter in mm','One hole per line; origin is lower-left in top view.')+
  '<details><summary>Reference design comparison</summary>'+fld('loopAnalogUrl','Reference drawing URL',o.loopAnalogUrl)+fld('loopAnalog','Reference width, depth, thickness (mm)',o.loopAnalog)+af('loopAnalogHoles','Reference through-hole X, Y, diameter (optional)')+f('loopMatch','Maximum envelope difference (mm, optional)')+'<label class="check"><input type="checkbox" name="loopSeed" '+(o.loopSeed==='on'?'checked':'')+'> Use these reference dimensions and holes wherever the candidate inputs are blank</label></details>'+
  '<details><summary>Optional public literature lookup</summary><p>Only a short public query you approve is sent to Crossref. Do not enter anything confidential.</p>'+fld('loopPublicQuery','Public search query',o.loopPublicQuery)+
- '<label class="check"><input type="checkbox" name="loopShare" '+(o.loopShare==='on'?'checked':'')+'> Send this public query when I approve the brief</label></details></details>';
+ '<label class="check"><input type="checkbox" name="loopShare" '+(o.loopShare==='on'?'checked':'')+'> Send this public query when I approve the brief</label></details>'+
+ '<details><summary>Optional public image lookup</summary><p>Only a short public image query you approve is sent to Wikimedia Commons.</p>'+fld('loopPublicVisual','Public visual lookup query',o.loopPublicVisual)+
+ '<label class="check"><input type="checkbox" name="loopShareVisual" '+(o.loopShareVisual==='on'?'checked':'')+'> Send this public image query when I approve the brief</label></details></details>';
 }
 function loopView(){
  const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
@@ -92,7 +137,7 @@ function loopView(){
  return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p><p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
  (a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
  (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
- card('Research evidence',links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>')+
+ card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
  card('Run log',list?'<ol>'+list+'</ol>':'<p>Starting research.</p>');
 }
 async function driveLoop({allowPublic=false}={}){
@@ -104,7 +149,7 @@ async function driveLoop({allowPublic=false}={}){
    while(state===project&&project.designLoop===run&&run.status==='running'&&A.validRun(project,run)){
     const was=run.phase;
     A.advance(project);
-    if(was==='research'&&allowPublic){await A.liveResearch(run,E.current(project,'brief')?.briefSnapshot??{});allowPublic=false;}
+    if(was==='research'&&allowPublic){const c=E.current(project,'brief')?.briefSnapshot??{};await Promise.all([A.liveResearch(run,c),A.liveVisualResearch(run,c)]);allowPublic=false;}
     if(state!==project||project.designLoop!==run)break;
     if(!await show(undefined,{paint:tab==='loop'})){run.status='error';run.question='Automatic progress could not be saved. Export your workspace before proceeding.';if(tab==='loop')render();break;}
     if(run.status==='running')await new Promise(resolve=>setTimeout(resolve,160));
@@ -154,14 +199,14 @@ function stageView(){
  if(upstream)right+=`<details><summary>Read upstream snapshot</summary><pre>${S(upstream.body)}</pre></details>`;
  if(s.id==='research')right+=`<details><summary>Hypatia Pro research stages</summary><ol>${hypatiaSteps.map(x=>`<li>${S(x.title)}</li>`).join('')}</ol></details>`;
  if(s.id==='develop'||s.id==='engineer')right+=`<details><summary>Engineering handoff checklist</summary><ul><li>Feasibility and alternatives</li><li>Preliminary design and trade study</li><li>Detailed design and interfaces</li><li>Verification, validation and design review</li></ul></details>`;
- return two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
+ return (s.id==='research'?researchView():'')+two(card(s.name,body,s.team),briefContext(s.id)+processCard(s.id)+card('Handoff contract',right)+card('When work gets stuck',`<p class="muted">Open a blocker, define a test, and keep the baseline when the evidence falls short.</p>${b('Open science loop','science','outline')}`));
 }
 function evidenceView(){
  const list=state.sources.map(x=>`<div class="item"><strong>${S(x.title)}</strong> <span class="badge">${S(x.kind)}</span><div class="tiny">${S(x.note)}</div>${x.url?`<a href="${S(x.url)}" target="_blank" rel="noopener noreferrer">Open source</a>`:''}</div>`).join('');
  const rows=results.map((x,i)=>`<div class="item"><strong>${S(x.title)}</strong><div class="tiny">${S([x.author,x.year,x.journal].filter(Boolean).join(' · '))}</div><div class="actions"><a href="${S(x.url)}" target="_blank" rel="noopener noreferrer">Open DOI</a>${act('Save source','source',i)}</div></div>`).join('');
- return briefContext('research')+two(card('Find research',form('search',fld('query','Search terms',lastQuery,{req:true,help:'Only the text you enter here is sent to Crossref. Avoid sensitive project details.'})+b('Search Crossref'))+`<p class="tiny">${S(resultStatus)}</p>${rows}`,'Search publication records. A DOI is provenance, not approval of a claim.'),
+ return researchView()+briefContext('research')+two(card('Find research',form('search',fld('query','Search terms',lastQuery,{req:true,help:'Only the text you enter here is sent to Crossref. Avoid sensitive project details.'})+b('Search Crossref'))+`<p class="tiny">${S(resultStatus)}</p>${rows}`,'Search publication records. A DOI is provenance, not approval of a claim.'),
  card('Evidence ledger',list||'<p class="muted">No references or observations saved yet.</p>')+card('Record evidence',form('evidence',fld('title','Source or observation','',{req:true})+
- fld('url','Public reference URL','',{type:'url'})+choose('kind','Evidence class',[['Source record','Source record'],['Observed','Observed'],['Derived','Derived'],['Assumed','Assumed'],['Unknown','Unknown']])+
+ fld('url','Public reference URL','',{type:'url'})+choose('kind','Evidence class',[['Source record','Source record'],['Specifications lead','Specifications lead'],['Visual reference','Visual reference'],['Observed','Observed'],['Derived','Derived'],['Assumed','Assumed'],['Unknown','Unknown']])+
  fld('note','What does it support?','',{area:true,req:true})+b('Save evidence'))));
 }
 function scienceView(){
@@ -325,9 +370,10 @@ $('panel').addEventListener('submit',async e=>{
  }
 
  case 'search': await search(v.query);break;
+ case 'target-specs':case 'target-visuals':await lookupTarget(k.slice(7),v.query);break;
  case 'evidence':
   if(v.url&&!safeHref(v.url))throw Error('Only HTTP or HTTPS source links are accepted.');
-  state.sources.unshift({id:crypto.randomUUID(),stage:state.focus,title:v.title.trim(),note:v.note.trim(),kind:v.kind,url:safeHref(v.url)});E.note(state,'Evidence entry added');show('Evidence saved.');break;
+  state.sources.unshift({id:crypto.randomUUID(),stage:tab==='evidence'?'research':state.focus,briefRef:tab==='evidence'?R.researchTarget(state)?.id??null:null,title:v.title.trim(),note:v.note.trim(),kind:v.kind,url:safeHref(v.url)});E.note(state,'Evidence entry added');show('Evidence saved.');break;
  case 'blocker': E.registerBlocker(state,v);show('Blocker opened. Record a science trial when you have evidence.');break;
  case 'trial': {const x=E.recordTrial(state,v);lastTrial=x.id;show(x.pass?'Candidate passed recorded gates. Awaiting review.':'Evidence did not clear the gates. Baseline retained.');break;}
  case 'accept': E.acceptTrial(state,lastTrial,v.reviewer,v.from);tab='stage';show('Candidate reviewed. Dependent handoffs need regeneration.');break;
@@ -387,6 +433,14 @@ document.addEventListener('click',async e=>{
   if(!area)break;
   if(area.value.trim()&&!confirm('Replace the text in this editor with a starter draft? Previously saved revisions will remain in History.'))break;
   area.value=starterDraft();area.focus();flash('Starter draft prepared. Review it and save only when ready.');break;
+ }
+ case 'target-save':{
+  const [lane,i]=(id||'').split(':'),t=R.researchTarget(state),result=targetResults[lane];
+  const x=result?.rows?.[Number(i)];
+  if(!t||result?.brief!==t.id||!x)throw Error('This result no longer matches the current brief.');
+  if(state.sources.some(r=>r.url===x.url&&r.kind===x.kind&&r.briefRef===t.id)){flash('This research lead is already saved for that brief.');break;}
+  state.sources.unshift({id:crypto.randomUUID(),stage:'research',briefRef:t.id,title:x.title,note:x.description||'Check the source and applicability.',kind:x.kind,url:x.url,thumb:R.commonsThumb(x.thumb)||null});
+  E.note(state,'Saved '+x.kind+' for brief r'+t.revision);await show('Research lead saved with its source.');break;
  }
  case 'source':{
   const x=results[Number(id)];if(!x)return;

@@ -1,3 +1,4 @@
+import {researchTarget,researchLanes,lookupVisuals} from './research-target.mjs';
 import {current,note,goodUrl} from './engine.mjs';
 import {plate,svg,dxf,stl} from './drawings.mjs';
 import {zip,docx} from './delivery-pack.mjs';
@@ -151,12 +152,15 @@ export function advance(s){
  const c=config(s);
  switch(r.phase){
  case 'research':{
+  const target=researchTarget(s);r.target=target;
   const seeds=c.loopType==='plate'?[...PUBLISHED]:[PUBLISHED[1]];
   r.records=seeds.map(x=>({...x,status:'Published method/reference, not a geometry match'}));
   const ref=reference(c);if(ref)r.records.push({id:'owner-analogue',title:'Reference drawing supplied with the approved brief',url:ref.url,use:'Source of owner-entered envelope and hole geometry; visual comparison is based on these inputs, not automated drawing extraction.',status:'Owner-supplied geometry'});
+  const lanes=researchLanes(s,target);
+  for(const [name,items] of Object.entries(lanes))for(const x of items.slice(0,4))if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,url:x.url,use:x.excerpt||'Check the original source for relevance.',status:name==='visuals'?'Matching visual reference':'Matching specification evidence'});
   lookup(s,r,[c.title,c.goal,c.loopPart].filter(Boolean).join(' ').slice(0,800));
   const owner=(s.wiki?.notes||[]).filter(x=>x.title==='Owner guidance for design loop').slice(-2);for(const x of owner)if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,use:x.body.slice(0,800),status:'Owner evidence; does not override the approved geometry'});
-  log(r,'research','Collected published methods and searched the project evidence',r.records.map(x=>x.title).join('; '),{sources:r.records.map(x=>x.id)});
+  log(r,'research','Loaded the brief as the target and looked for specs and visual references',r.records.map(x=>x.title).join('; '),{sources:r.records.map(x=>x.id)});
   r.phase='design';break;
  }
  case 'design':{
@@ -202,7 +206,7 @@ export function comparisonSVG(r){
  return '<svg viewBox="0 0 245 87" role="img" aria-label="Same-scale reference and candidate top views" class="loop-comparison" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width=".8">'+top({w,h},7,a.holes||[])+top(p,129,p.holes)+'</g><g font-size="6" fill="currentColor"><text x="7" y="10">'+escape(a.holes?'Reference':'Reference outline only')+'</text><text x="129" y="10">Candidate</text></g></svg>';
 }
 export function runSummary(r){
- return {brief:r.brief,briefRev:r.briefRev,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
+ return {brief:r.brief,briefRev:r.briefRev,researchTarget:r.target??null,status:r.status,phase:r.phase,pre:r.pre,post:r.post,problem:r.problem,science:r.science?{status:r.science.status,detail:r.science.detail}:null,records:r.records,artifact:r.output?{partNo:r.output.partNo,part:r.output.part}:null,question:r.question,journal:r.journal};
 }
 
 export async function liveResearch(r,c,{request=fetch}={}){
@@ -226,10 +230,20 @@ export async function liveResearch(r,c,{request=fetch}={}){
  }
 }
 export function validateRun(r){
- if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>30||r.records.length>45||r.problem.length>10||JSON.stringify(r).length>350000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
+ if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>30||r.records.length>80||r.problem.length>10||JSON.stringify(r).length>350000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
  if(r.journal.some(x=>!x||typeof x.summary!=='string'||typeof x.detail!=='string')||r.records.some(x=>!x||typeof x.title!=='string'||typeof x.use!=='string')||r.problem.some(x=>!x||typeof x.summary!=='string'))throw Error('Malformed automated design evidence in backup.');
  for(const p of [r.candidate,...(Array.isArray(r.science?.candidates)?r.science.candidates:[])].filter(Boolean)){
   if(!p||![p.w,p.h,p.t,p.tol,p.web].every(Number.isFinite)||!Array.isArray(p.holes)||p.holes.length>16||p.holes.some(x=>!Array.isArray(x)||x.length!==3||!x.every(Number.isFinite)))throw Error('Invalid saved loop geometry.');
  }
  if(r.status==='ready'&&(!r.output||!r.candidate))throw Error('Missing automated design output.');
+}
+
+export async function liveVisualResearch(r,c,options){
+ const q=txt(c.loopPublicVisual).slice(0,160);
+ if(c.loopShareVisual!=='on'||!q)return;
+ try{
+  const items=await lookupVisuals(q,options);
+  for(const x of items)if(!r.records.some(y=>y.url===x.url))r.records.push({id:'visual:'+x.url.split('=').at(-1),title:x.title,url:x.url,use:x.description+' · Check the original file and its license. No dimensions inferred.',status:'Visual reference lead'});
+  log(r,'research',items.length+' public image lead(s) recorded','Only the approved public image query was sent to Wikimedia Commons.');
+ }catch{log(r,'research','Public image lookup unavailable','Continued with matching saved visual references. No image match was assumed.');}
 }

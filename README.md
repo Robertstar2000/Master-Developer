@@ -138,3 +138,21 @@ parametric inputs, an editable Word design document, material list, build
 instructions, and an unrun inspection record. Manual verification and
 approval still apply. Unsupported requests stop with the evidence gaps
 instead of a substitute geometry or manufactured test results.
+
+### Research target and visual references
+
+Research opens against the current saved brief automatically, including its
+revision, objective, constraints, and acceptance criteria. It separates
+specification and comparable-design leads from images and drawing references,
+ranks related saved evidence, and carries the exact target into the approved
+loop. Saved research leads are linked to that brief revision, so changing the
+brief cannot silently retarget old results.
+
+Public query suggestions are editable. Search publications via Crossref or
+open a web datasheet search. Find images via Wikimedia Commons with a
+thumbnail, source page, and license label where available. No third-party
+request is made on ordinary entry to Research. To enable automatic public
+lookup on approval, explicitly approve the relevant public query in the
+brief. Do not put private details in a public query. Search results are
+leads, not verified specifications; inspect the original source and never
+derive dimensions from unscaled images.

@@ -41,7 +41,7 @@ export function graph(state){
   if(b&&x.id!=='brief')e(a,'uses_current_brief',b.id);
  }
  for(const x of state.records){e('stage:'+x.stage,'produced',x.id);e(x.id,'derived_from',x.from);if(x.briefRef!==x.from)e(x.id,'uses_brief',x.briefRef);e(x.id,'supersedes',x.supersedes);for(const id of (x.wikiRefs||[]))e(x.id,'references',id);}
- for(const x of state.sources)e('stage:'+(x.stage||'research'),'has_evidence',x.id);
+ for(const x of state.sources){e('stage:'+(x.stage||'research'),'has_evidence',x.id);if(x.briefRef)e(x.id,'researched_for',x.briefRef);}
  for(const x of state.wiki.notes){e('stage:'+x.stage,'documents',x.id);e(x.id,'supersedes',x.supersedes);}
  for(const x of state.wiki.files)e('stage:'+x.stage,'has_file',x.id);
  for(const x of state.wiki.corrections){e('stage:'+x.from,'reported',x.id);e(x.id,'corrects','stage:'+x.to);for(const a of x.affected||[])e(x.id,'stales',a);}

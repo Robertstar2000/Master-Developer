@@ -11,3 +11,4 @@
 
 .card ol>li+li,.card ul>li+li{margin-top:.45rem}
 .loop-comparison{display:block;max-width:38rem;width:100%;color:#274b43;margin:1rem auto}
+.research-result{display:flex;gap:.75rem;align-items:flex-start;overflow-wrap:anywhere}.research-thumb{width:min(32%,8rem);max-height:8rem;object-fit:contain;border-radius:.35rem;background:#eef2ef}.research-result>div{min-width:0}
