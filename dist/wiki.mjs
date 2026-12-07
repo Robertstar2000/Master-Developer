@@ -57,6 +57,7 @@ export function graph(state){
    e(x.id,'produces',a.id);e('stage:'+stage,'has_automated_draft',a.id);e(a.id,'uses_brief',x.brief);
   }
   e(p.objectives?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.objectives?.id);e(p.concept?.id,'uses',p.engineering?.id);e(p.planning?.id,'uses',p.engineering?.id);}
+ for(const x of state.records)if(x.automation){e(x.id,'drafted_from',x.automation.artifact);e(x.id,'produced_by',x.automation.run);}
  const st=studioGraph(state);for(const x of st.nodes)n(x.id,x.kind,x.title,x.body,x.status,x.stage);for(const x of st.edges)e(x.from,x.rel,x.to);
  return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
 }

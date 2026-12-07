@@ -221,3 +221,16 @@ retain the applicable suggested checks. No text can approve, fabricate, or
 modify geometry, requirements, scores, or recorded test results. CAD and
 numeric checks remain deterministic. Without a key or when a request fails,
 the deterministic workflow continues without switching models.
+
+
+### Automatic handoffs and manual review
+
+After an approved brief receives a cited Research draft, Development starts
+without waiting for a Research approval. The stage bar reports progress for
+the automatic run. The resulting Research, Development, Engineering and
+Planning drafts are saved to their stages and linked to the run and the
+preceding record. An eligible saved run can populate missing stage drafts on
+reopen without a new search or model call. Saving a manual Research revision
+under the approved brief starts a fresh draft run with that evidence and
+saved sources. Existing human drafts and approvals are preserved by the
+auto-draft writer. Drafts are not approvals or test results.

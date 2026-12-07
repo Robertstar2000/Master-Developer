@@ -1,3 +1,4 @@
+import {automaticStage,syncHandoffs} from './auto-handoff.mjs';
 import {MODEL_TASKS,draftStage} from './stage-model.mjs';
 import {searchContext as findGraphEvidence} from './context.mjs';
 import {generateEvidenceBrief} from './evidence-brief.mjs';
@@ -279,6 +280,14 @@ function loopView(){
  card('Research evidence',act('Open the brief as research target','stage','research')+(links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>'))+
  card('Run log',list?'<ol>'+list+'</ol>':'<p>Starting research.</p>');
 }
+function resumeSavedResearch(project){
+ const prev=project.designLoop,research=E.current(project,'research'),brief=E.current(project,'brief');
+ if(brief?.status!=='approved')return false;
+ const newer=prev&&['ready','human','error'].includes(prev.status)&&research&&!research.automation&&research.briefRef===brief.id&&['draft','approved'].includes(research.status)&&Date.parse(research.at)>Date.parse(prev.started)&&!prev.records.some(x=>x.id===research.id);
+ if(A.validRun(project)&&!newer)return false;
+ const run=A.begin(project,{restart:Boolean(newer)});run.researchPolicy={mode:'local'};
+ return true;
+}
 async function driveLoop(){
  const project=state, run=project.designLoop;
  if(!run||run.status!=='running'||loopWorking===run)return;
@@ -311,7 +320,8 @@ async function driveLoop(){
      }
      run.journal.push({phase:'Source selection',summary:fetched.status,detail:fetched.lanes.map(x=>x.name+': '+x.accepted+' selected, '+x.status).join('; ')||'No public queries were sent.',at:new Date().toISOString()});
     }
-    if(state!==project||project.designLoop!==run)break;
+    if(state!==project||project.designLoop!==run||!A.validRun(project,run))break;
+    syncHandoffs(project,run);
     if(!await show(undefined,{paint:tab==='loop'})){run.status='error';run.question='Automatic progress could not be saved. Export your workspace before proceeding.';if(tab==='loop')render();break;}
     if(run.status==='running')await new Promise(resolve=>setTimeout(resolve,160));
    }
@@ -329,9 +339,11 @@ function stageView(){
  const s=E.STAGES.find(x=>x.id===state.focus), brief=state.brief||{}, r=E.current(state,s.id), prev=E.STAGES[E.STAGES.indexOf(s)-1], upstream=prev&&E.current(state,prev.id);
  const generated=s.id==='research'&&A.validRun(state)?state.designLoop.evidenceBrief:null;
  let body=`<p class="muted">${S(s.prompt)}</p>`;
- if(!E.canDraft(state,s.id)){
+ const auto=automaticStage(state,s.id);
+ if(auto==='running'||auto==='paused')body+='<p class="result">Automatic '+S(s.name)+' '+(auto==='running'?'in progress':'paused')+'. No manual approval is required to run the next draft step.</p>'+b('See live progress','loop','outline');
+ if(!E.canDraft(state,s.id)&&!auto){
   body+=`<p class="result fail">Manual handoff: waiting for a saved ${S(prev.name)} handoff.</p>${act('Go to '+prev.name,'stage',prev.id)}`;
- }else{
+ }else if(E.canDraft(state,s.id)){
   if(s.id==='brief'){
    body+=form('brief',fld('title','Project name',brief.title,{req:true,placeholder:'Example: Solar-powered garden sensor'})+
     fld('goal','What do you want to design?',brief.goal,{area:true,req:true,placeholder:'Describe the outcome, who it serves and where it will be used.'})+
@@ -340,7 +352,7 @@ function stageView(){
     fld('acceptance','Acceptance criteria',brief.acceptance,{area:true,req:true,placeholder:'State a measurable result and how it will be checked.'})+
     loopInputs(brief)+b('Save brief & continue'));
   }else{
-   const promptState=r?.status==='stale'?'The earlier text is provided for revision. Saving pins it to the newly approved predecessor.':'A draft becomes a handoff only after review.';
+   const promptState=r?.automation&&r.status==='draft'?'Automatically prepared. Review or revise this draft; it has not been approved.':r?.status==='stale'?'The earlier text is provided for revision. Saving pins it to the newly approved predecessor.':'A draft becomes a handoff only after review.';
    body+=`<p class="tiny">${S(promptState)}</p>`+
     form('stage',fld('body',s.out,r?.body??generated?.body,{area:true,tall:true,req:true,placeholder:s.prompt})+
      fld('author','Draft author',r?.author||'Operator',{req:true})+
@@ -443,7 +455,7 @@ function render(){
  populateProjects();
  const setup=$('model-setup'), signature=state.id+':'+modelEnabled();
  if(setup.dataset.signature!==signature){setup.innerHTML=modelSetup();setup.dataset.signature=signature;}
- $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id);return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${statusText[st]}</span><span>${s.name}</span></button>`;}).join('');
+ $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id),auto=automaticStage(state,s.id),label=st==='approved'?statusText[st]:({running:'In progress',paused:'Paused',generated:'Auto draft',blocked:'Blocked'})[auto]||statusText[st];return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${label}</span><span>${s.name}</span></button>`;}).join('');
  $('tabs').innerHTML=views.map(([id,label])=>`<button type="button" data-act="${id}" aria-current="${id===tab}">${label}</button>`).join('');
  $('panel').innerHTML=({stage:stageView,loop:loopView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>stageModelCards(A.validRun(state)?state.designLoop:null,['assess','science'])+processCard('science')+scienceView(),delivery:()=>pipelineCards(A.validRun(state)?state.designLoop:null,['planning'])+stageModelCards(A.validRun(state)?state.designLoop:null,['planning'])+processCard('delivery')+deliveryView(),history:historyView,guide:guideView})[tab]();
 }
@@ -515,7 +527,14 @@ $('panel').addEventListener('submit',async e=>{
  const summary=[`Design: ${v.goal}`,`Owner: ${v.owner}`,`Discipline: ${known(v.discipline)}`,`Constraints: ${known(v.constraints)}`,`Acceptance: ${v.acceptance}`,...geometry].join('\n');
   const r=E.save(state,'brief',summary,'Operator');state.brief=v;r.briefSnapshot=structuredClone(v);state.focus='research';tab='stage';await show('Brief saved and carried into Research.');break;
  }
- case 'stage': E.save(state,state.focus,v.body,v.author);show('Revision saved for review.');break;
+ case 'stage':{
+  E.save(state,state.focus,v.body,v.author);
+  if(state.focus==='research'&&E.current(state,'brief')?.status==='approved'){
+   const run=A.begin(state,{restart:true});run.researchPolicy={mode:'local'};tab='loop';
+   if(await show('Research saved. Development is starting with this evidence.'))void driveLoop();
+  }else await show('Revision saved for review.');
+  break;
+ }
  case 'approve':{
   const brief=state.focus==='brief';state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);
   if(brief){const run=A.begin(state);run.researchPolicy=automaticPolicy(state,E.current(state,'brief')?.briefSnapshot??state.brief,{publicOK:true});tab='loop';if(await show('Brief approved. Automatic source selection started.'))void driveLoop();}
@@ -644,7 +663,7 @@ state=W.hydrate(state);
 $('project-picker').addEventListener('change',async e=>{
  const id=e.target.value;if(id===state.id)return;await writeQueue.catch(()=>{});
  const rec=await Store.load(id);if(!rec){flash('That workspace could not be opened from this browser. Try restoring its export.',true);return;}
- resetScratch();state=rec;tab=A.validRun(state)?'loop':'stage';await show('Workspace reopened.');if(A.validRun(state))void driveLoop();
+ resetScratch();state=rec;if(!resumeSavedResearch(state))syncHandoffs(state);tab=A.validRun(state)?'loop':'stage';await show('Workspace reopened.');if(A.validRun(state))void driveLoop();
 });
 $('restore-file').addEventListener('change',async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f)return;
@@ -663,8 +682,10 @@ Promise.all([Store.load(),Store.projects()]).then(([old,list])=>{
   if(!list.some(x=>x.id===state.id)||state.schema===1){state.schema=2;show();}
  }
  if(!userChanged){
-  if(tab==='stage'&&!state.designLoop&&E.current(state,'brief')?.status==='approved'&&!E.current(state,'research')){
-   A.begin(state);tab='loop';void show('Resuming the already approved brief.').then(ok=>{if(ok)void driveLoop();});
+  const resumed=resumeSavedResearch(state);
+  if(!resumed&&syncHandoffs(state))void show(undefined,{paint:false});
+  if(resumed){
+   tab='loop';void show('Continuing from the approved brief and saved evidence.').then(ok=>{if(ok)void driveLoop();});
   }else if(A.validRun(state)&&state.designLoop.status==='running'){tab='loop';render();void driveLoop();}else render();
  }
 });

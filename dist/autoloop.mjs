@@ -176,8 +176,12 @@ export function advance(s){
  switch(r.phase){
  case 'research':{
   const target=researchTarget(s);r.target=target;
+  const saved=current(s,'research');
   const seeds=c.loopType==='plate'?[...PUBLISHED]:[PUBLISHED[1]];
   r.records=seeds.map(x=>({...x,status:'Published method/reference, not a geometry match'}));
+  if(saved&&!saved.automation&&['draft','approved'].includes(saved.status)&&saved.briefRef===r.brief&&saved.from===r.brief){
+   r.records.push({id:saved.id,title:'Saved Research · r'+saved.rev,use:saved.body.slice(0,3600),status:'Owner research evidence; verify claims against cited originals',kind:'Research handoff'});
+  }
   const ref=reference(c);if(ref)r.records.push({id:'owner-analogue',title:'Reference drawing supplied with the approved brief',url:ref.url,use:'Source of owner-entered envelope and hole geometry; visual comparison is based on these inputs, not automated drawing extraction.',status:'Owner-supplied geometry',kind:'Visual reference'});
   const lanes=researchLanes(s,target);
   for(const [name,items] of Object.entries(lanes))for(const x of items.slice(0,4))if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,url:x.url,use:x.excerpt||'Check the original source for relevance.',status:name==='visuals'?'Matching visual reference':'Matching specification evidence',thumb:x.thumb||null,kind:x.sourceType||null});
