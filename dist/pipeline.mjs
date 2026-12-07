@@ -16,7 +16,8 @@ function reqKey(title){
 }
 export function collectRequirements(s,r,c){
  const t=r.target??{id:r.brief,revision:r.briefRev,title:c.title,goal:c.goal,constraints:c.constraints,acceptance:c.acceptance};
- const sources=[{id:'BRIEF',title:'Approved brief r'+r.briefRev,url:null,note:t.title||'Design brief'},{id:'METHOD',...method,note:'Method only; not a source of geometry.'}];
+ const baseline=s.records.find(x=>x.id===r.brief)?.status==='approved'?'Approved brief':'Saved draft brief';
+ const sources=[{id:'BRIEF',title:baseline+' r'+r.briefRev,url:null,note:t.title||'Design brief'},{id:'METHOD',...method,note:'Method only; not a source of geometry.'}];
  const addSource=x=>{const id='S'+String(sources.length-1).padStart(2,'0');sources.push({id,title:clip(x.title,220),url:goodUrl(x.url)||null,note:clip(x.use,450),sourceId:x.id||null,provider:x.provider??null});return id;};
  const linkByRecord=new Map(),images=[],requirements=[],seen=new Set(),briefKeys=new Map();
  const push=(text,{authority,source,check,label,priority='candidate',status,sourceRecordId=null})=>{
@@ -67,7 +68,7 @@ export function collectRequirements(s,r,c){
    push(x,{authority:'research',source:linkByRecord.get(rec.id)||'METHOD',sourceRecordId:rec.id,label:'Source-derived candidate',check:'Check exact units, revision, applicability and page before adoption.',status:over?'brief takes priority over '+over:'candidate; not adopted'});
   }
  }
- return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,selection:r.publicResearch??null,rule:'The approved brief controls. Research candidates and conflicts travel with it but never alter controlling requirements automatically.'};
+ return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,selection:r.publicResearch??null,rule:baseline+' controls this draft run. Research candidates and conflicts never alter controlling requirements automatically.'};
 }
 export function pruneObjectives(h,{hasTemplate=false}={}){
  const mandatory=h.requirements.filter(x=>x.authority==='brief');
@@ -101,7 +102,7 @@ export function engineeringHandoff(h,objectives){
   precedence:h.rule,release:'Draft working handoff. No approvals or measured test results implied.'};
 }
 export function planDelivery(r,c){
- const p=r.pipeline??{}, h=p.engineering, human=!r.output, owner=clip(c.owner,140)||'Unassigned';
+ const p=r.pipeline??{}, h=p.engineering, human=!r.output||Boolean(r.executionGaps?.length), owner=clip(c.owner,140)||'Unassigned';
  const issues=(r.problem||[]).map(x=>({id:x.id,summary:x.summary,decision:x.ask}));
  const reqs=(h?.controls??[]).map(x=>x.id);
  const row=(id,name,after,status,proof,requirements=[])=>({id,name,after,status,owner,proof,requirements});

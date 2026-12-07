@@ -212,7 +212,7 @@ or reload to clear it. Approved runs use the configured Qwen4 model for:
 - Proposing a next check for design blockers and forming a falsifiable hypothesis if the loop reaches Science.
 - Drafting delivery risk mitigations and evidence needed for the next handoff.
 
-There are at most six automatic model requests per run. Each uses approved
+There are at most 18 automatic model requests per run, including retries and blocker recovery. Each uses approved
 brief excerpts, relevant citations and wiki/graph excerpts, and selected
 upstream drafts or screening results. Stage suggestions are visible while
 reviewing runs and in the ZIP. Previous suggestions are passed forward
@@ -234,3 +234,17 @@ reopen without a new search or model call. Saving a manual Research revision
 under the approved brief starts a fresh draft run with that evidence and
 saved sources. Existing human drafts and approvals are preserved by the
 auto-draft writer. Drafts are not approvals or test results.
+
+
+Saving the initial brief starts the draft pipeline directly. Until the operator
+approves it, it stays a draft baseline; no approvals or tests are inferred.
+Public lookup on first save follows the brief's explicit sharing settings.
+A deterministic step checks its own output first. For blocked work, permitted
+Qwen requests use the graph, selected evidence, and prior attempts to propose
+the next local evidence check. A proposal never supplies missing geometry or
+counts as verification. Recovery retains the four attempts, science pass, and
+four follow-up attempts, while saving independent drafts and a plan for open
+items. A subtask error is retried once and recorded if it persists. The browser
+shows current progress, recovery attempts, and blockers that remain after the
+draft run. Closing the tab pauses execution; on reopening the browser resumes
+the last saved checkpoint. Reconnect the key if remote drafts are needed.

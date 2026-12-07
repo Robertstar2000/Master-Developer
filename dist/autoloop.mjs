@@ -22,18 +22,18 @@ const key=x=>JSON.stringify(x);
 const config=s=>current(s,'brief')?.briefSnapshot??s.brief??{};
 const stageLabel={research:'Research',synthesis:'Requirements synthesis',objectives:'Objective selection',handoff:'Engineering handoff',concept:'Preliminary engineering',design:'Detailed engineering',assess:'Assess',pre:'Fix and reassess',science:'Science',post:'Fix and reassess after science',package:'Build package',planning:'Project planning'};
 const makeQuestion=(r)=> (r.problem?.[0]?.ask||'What verified reference or measurable inputs should this design use?');
-export function begin(s,{resume=false,restart=false}={}){
- const b=current(s,'brief');if(!b||b.status!=='approved')return null;
+export function begin(s,{resume=false,restart=false,allowDraft=false}={}){
+ const b=current(s,'brief');if(!b||(b.status!=='approved'&&!(allowDraft&&b.status==='draft')))return null;
  const old=s.designLoop;
  if(!restart&&old?.brief===b.id&&old.recordId===s.id&&(!resume||!['human','paused','error'].includes(old.status)&&!(old.status==='ready'&&!old.pipeline?.planning)))return old;
  if(old){
   s.loopHistory=(s.loopHistory??[]).filter(x=>x.id!==old.id).slice(-7);
   s.loopHistory.push({...old,status:old.status==='running'?'superseded':old.status});
  }
- const run={id:crypto.randomUUID(),recordId:s.id,brief:b.id,briefRev:b.rev,status:'running',phase:'research',pre:0,post:0,journal:[],problem:[],started:NOW(),records:[],candidate:null,science:null};
- s.designLoop=run;note(s,'Automated design loop started for approved brief r'+b.rev);return run;
+ const run={id:crypto.randomUUID(),recordId:s.id,brief:b.id,briefRev:b.rev,allowDraft:b.status==='draft',status:'running',phase:'research',pre:0,post:0,journal:[],problem:[],started:NOW(),records:[],candidate:null,science:null};
+ s.designLoop=run;note(s,'Automated design loop started for '+b.status+' brief r'+b.rev);return run;
 }
-export function validRun(s,r=s.designLoop){const b=current(s,'brief');return !!r&&r.recordId===s.id&&b?.id===r.brief&&b.status==='approved';}
+export function validRun(s,r=s.designLoop){const b=current(s,'brief');return !!r&&r.recordId===s.id&&b?.id===r.brief&&(b.status==='approved'||(b.status==='draft'&&r.allowDraft===true));}
 function log(r,phase,summary,detail='',extra={}){r.journal.push({phase:stageLabel[phase]||phase,summary,detail,at:NOW(),...extra});}
 function sourceRecords(s,words){
  const hits=searchContext(s,words,12);
@@ -144,7 +144,8 @@ const afterQueries=['science results','acceptance constraints','manufacturing ev
 const methods=['Quarter-budget centering','Half-budget horizontal centering','Balanced diagonal offsets','Three-quarter-budget diagonal offsets'];
 function fix(s,r,c,isPost){
  const i=isPost?++r.post:++r.pre;const inSlot=(isPost?afterQueries:beforeQueries)[i-1];
- const found=lookup(s,r,inSlot);
+ const modelHint=r.recoveryHints?.at(-1);
+ const found=lookup(s,r,[inSlot,modelHint?.lookup].filter(Boolean).join(' ').slice(0,520));
  const {nominal,invalid}=pattern(c);const shift=authorizedShift(c);
  let attempted=null;
  if(r.problem.some(x=>x.id==='geometry')&&nominal&&!invalid&&nominal.material&&Number.isFinite(shift)&&shift>0&&shift<=10){
@@ -157,7 +158,7 @@ function fix(s,r,c,isPost){
   if(a===null||b===null||a>b)r.candidate=attempted;
  }
  const a=assessment(s,r,c);
- r.problem=a.problem;r.margin=a.margin;r.analogue=a.analogue;
+ r.problem=[...a.problem,...(r.executionGaps??[])].slice(0,10);r.margin=a.margin;r.analogue=a.analogue;
  log(r,isPost?'post':'pre','Attempt '+i+' of '+MAX_FIX+': '+(isPost?'Apply science evidence and recheck':methods[i-1]),[found.length+' matching local record(s) for '+inSlot+'.',attempted?'Evaluated a proposed hole pattern.':'Reviewed evidence and constraints; no applicable geometry change.',a.problem.length?a.problem.map(x=>x.summary).join(' '):'No remaining automated design blocker.'].join(' '),{margin:a.margin,blockers:a.problem.map(x=>x.id),sources:found.map(x=>x.id),proposal:attempted?.holes??null});
  if(!r.problem.length)r.phase='package';
  else if(i===MAX_FIX&&isPost){r.question=makeQuestion(r);r.phase='planning';}
@@ -220,12 +221,12 @@ export function advance(s){
   log(r,'design',r.candidate?'Prepared nominal candidate from approved inputs':'No defensible geometry candidate',r.candidate?(c.loopSeed==='on'?'Used expressly approved reference values for blank geometry, preserving explicit dimensions.':'Preserved dimensions from the brief and recorded assumptions; no substitute dimensions invented.'):'A generic model is not substituted for missing geometry, material, or a supported template.');
   r.phase='assess';break;
  }
- case 'assess':{const a=assessment(s,r,c);Object.assign(r,a);log(r,'assess',a.problem.length?'Found design blockers':'Geometry passed automated screening',a.problem.map(x=>x.summary).join(' ')||'Envelope and through-hole clearance validated. Physical verification remains planned.',{margin:a.margin});r.phase=a.problem.length?'pre':'package';break;}
+ case 'assess':{const a=assessment(s,r,c);Object.assign(r,a);log(r,'assess',a.problem.length?'Found design blockers':'Geometry passed automated screening',a.problem.map(x=>x.summary).join(' ')||'Envelope and through-hole clearance validated. Physical verification remains planned.',{margin:a.margin});r.problem=[...a.problem,...(r.executionGaps??[])].slice(0,10);r.phase=r.problem.length?'pre':'package';break;}
  case 'pre':fix(s,r,c,false);break;
  case 'science':{r.science=trial(c,r);log(r,'science','Science pass: '+r.science.status,r.science.hypothesis+' '+r.science.detail,{baseline:r.science.baseline??null,evaluated:r.science.evaluated??0,best:r.science.best??null});r.phase='post';break;}
  case 'post':fix(s,r,c,true);break;
  case 'package':{
-  const a=assessment(s,r,c);if(a.problem.length){r.problem=a.problem;if(r.post===MAX_FIX){r.question=makeQuestion(r);r.phase='planning';break;}r.phase=r.pre===MAX_FIX?'post':'pre';break;}
+  const a=assessment(s,r,c);r.problem=[...a.problem,...(r.executionGaps??[])].slice(0,10);if(r.problem.length){if(r.post===MAX_FIX){r.question=makeQuestion(r);r.phase='planning';break;}r.phase=r.pre===MAX_FIX?'post':'pre';break;}
   r.output={at:NOW(),part:geometry(r.candidate),title:r.candidate.title,partNo:r.candidate.partNo,material:r.candidate.material,brief:c.goal,acceptance:c.acceptance,constraints:c.constraints,analogue:a.analogue,margin:a.margin,rev:r.briefRev};
   log(r,'package','Build-and-test draft compiled','Dimensioned drawing, CAD model, bill of material, build sequence, inspection plan and evidence. No physical test or release approval.');
   r.phase='planning';break;
@@ -241,6 +242,26 @@ export function advance(s){
  }
  return r.status==='running';
 }
+export function retainStepGap(s,phase){
+ const r=s.designLoop;if(!validRun(s,r)||r.status!=='running')return false;
+ const name=stageLabel[phase]||'Workspace step';
+ const gap={id:'step-'+phase,summary:name+' could not complete from the available data.',ask:'Supply or review the evidence needed for '+name.toLowerCase()+'.'};
+ r.executionGaps??=[];
+ if(!r.executionGaps.some(x=>x.id===gap.id)&&r.executionGaps.length<8)r.executionGaps.push(gap);
+ r.problem=[...r.problem.filter(x=>x.id!==gap.id),gap].slice(0,10);
+ log(r,phase,'Open step blocker','Continued with independent draft work. No successful result was inferred.');
+ if(phase==='research'){r.target??=researchTarget(s);r.phase='synthesis';}
+ else if(phase==='synthesis'){r.phase='planning';}
+ else if(phase==='objectives'||phase==='handoff'||phase==='concept'||phase==='design'||phase==='assess'){r.phase='pre';}
+ else if(phase==='pre'){r.pre=Math.min(MAX_FIX,r.pre+1);r.phase=r.pre===MAX_FIX?'science':'pre';}
+ else if(phase==='science'){r.science={status:'not run',hypothesis:'No accepted numerical test.',detail:'The analysis could not be completed.',candidates:[]};r.phase='post';}
+ else if(phase==='post'){r.post=Math.min(MAX_FIX,r.post+1);r.phase=r.post===MAX_FIX?'planning':'post';}
+ else if(phase==='planning'){
+  r.pipeline??={};r.pipeline.planning={id:r.id+':planning',basedOn:r.pipeline?.engineering?.id??null,stageResults:[{name:'Delivery readiness',status:'Blocked',evidence:'Automatic planning could not be verified.'}],tasks:[{id:'P01',name:'Collect the missing planning inputs',after:[],status:'Needs input',owner:'Unassigned',proof:'No plan was certified.',requirements:[]}],issues:r.problem.map(x=>({id:x.id,summary:x.summary,decision:x.ask})),schedule:'No dates inferred.',actions:'Human review pending.'};r.status='human';r.question=makeQuestion(r);r.finished=NOW();
+ }
+ else r.phase='planning';
+ return true;
+}
 const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function runMarkdown(r){
  const o=r.output,a=r.analogue||{};
@@ -248,7 +269,7 @@ export function runMarkdown(r){
  const base=['# '+(o?.title||'Design loop review'),'','Brief revision '+r.briefRev+' · '+r.status+' · '+(r.finished??r.started),'## Evidence',evidence,'## Design comparison',a.status||'Not assessed.',a.delta?'Candidate minus reference, mm (width / depth / thickness): '+a.delta.join(' / '):'',a.holeOffsets?'Matched hole order: center distance and diameter difference (mm) '+JSON.stringify(a.holeOffsets):'', '## Run log',...r.journal.map(x=>'- '+x.phase+': '+x.summary+'. '+x.detail)];
  if(!o)return [...base,'## Human guidance needed',r.question||'Run not completed.'].join('\n\n');
  const {w,h,t,tol,web,holes}=o.part;
- const spec=['## Approved brief objective',o.brief||'Not recorded','## Requirements and limitations',o.acceptance||'No narrative acceptance recorded.',o.constraints||'No narrative constraints recorded.','Width '+w+' mm × depth '+h+' mm × thickness '+t+' mm. General linear tolerance ±'+tol+' mm. Minimum web '+web+' mm. Narrative acceptance criteria require review; only the explicit geometry was automatically checked.','Hole coordinates are from the lower-left origin of the upper view. '+(holes.map((x,i)=>'H'+(i+1)+': X '+x.x+' mm, Y '+x.y+' mm, diameter '+x.d+' mm through').join('; ')||'No holes.'),'## Bill of material','1 × '+o.material+' rectangular stock blank; obtain stock and certificate to the required material condition. No fasteners or mating parts included.','## Prototype build sequence','1. Verify stock against the material identification and drawing revision. 2. Cut or machine the blank to the released dimensions. 3. Establish the datum corner, locate and create each through-hole, deburr and clean. 4. Inspect the finished part against the drawing before use. Confirm shop-specific fixturing and process with a qualified reviewer.','## Inspection and test plan — not run','Verify caliper calibration before measuring width, depth and thickness. Check each hole diameter with suitable pin gauges and coordinate location against the datum. Verify any mating fit on a benign mock-up. Record drawing revision, instrument, measured value, date and disposition. No structural, flight or safety qualification was performed.','## Recorded analysis','Computed minimum web surplus: '+(o.margin===null?'not applicable without holes':o.margin+' mm')+'. Confirm drawings, manufacturing process and all use-specific requirements before release.'];
+ const spec=['## Design brief objective',o.brief||'Not recorded','## Requirements and limitations',o.acceptance||'No narrative acceptance recorded.',o.constraints||'No narrative constraints recorded.','Width '+w+' mm × depth '+h+' mm × thickness '+t+' mm. General linear tolerance ±'+tol+' mm. Minimum web '+web+' mm. Narrative acceptance criteria require review; only the explicit geometry was automatically checked.','Hole coordinates are from the lower-left origin of the upper view. '+(holes.map((x,i)=>'H'+(i+1)+': X '+x.x+' mm, Y '+x.y+' mm, diameter '+x.d+' mm through').join('; ')||'No holes.'),'## Bill of material','1 × '+o.material+' rectangular stock blank; obtain stock and certificate to the required material condition. No fasteners or mating parts included.','## Prototype build sequence','1. Verify stock against the material identification and drawing revision. 2. Cut or machine the blank to the released dimensions. 3. Establish the datum corner, locate and create each through-hole, deburr and clean. 4. Inspect the finished part against the drawing before use. Confirm shop-specific fixturing and process with a qualified reviewer.','## Inspection and test plan — not run','Verify caliper calibration before measuring width, depth and thickness. Check each hole diameter with suitable pin gauges and coordinate location against the datum. Verify any mating fit on a benign mock-up. Record drawing revision, instrument, measured value, date and disposition. No structural, flight or safety qualification was performed.','## Recorded analysis','Computed minimum web surplus: '+(o.margin===null?'not applicable without holes':o.margin+' mm')+'. Confirm drawings, manufacturing process and all use-specific requirements before release.'];
  return [...base,...spec].join('\n\n');
 }
 export function loopArchive(r){
@@ -289,7 +310,7 @@ export async function liveResearch(r,c,{request=fetch}={}){
  }
 }
 export function validateRun(r){
- if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>30||r.records.length>80||r.problem.length>10||JSON.stringify(r).length>750000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
+ if(!r||typeof r!=='object'||typeof r.id!=='string'||typeof r.recordId!=='string'||typeof r.brief!=='string'||!Number.isInteger(r.briefRev)||!['ready','running','paused','human','superseded','error'].includes(r.status)||!(r.phase in stageLabel)||!Array.isArray(r.journal)||!Array.isArray(r.records)||!Array.isArray(r.problem)||r.journal.length>90||r.records.length>80||r.problem.length>10||JSON.stringify(r).length>750000||![r.pre,r.post].every(x=>Number.isInteger(x)&&x>=0&&x<=MAX_FIX))throw Error('Invalid automated design run in backup.');
  if(r.journal.some(x=>!x||typeof x.summary!=='string'||typeof x.detail!=='string')||r.records.some(x=>!x||typeof x.title!=='string'||typeof x.use!=='string')||r.problem.some(x=>!x||typeof x.summary!=='string'))throw Error('Malformed automated design evidence in backup.');
  for(const p of [r.candidate,...(Array.isArray(r.science?.candidates)?r.science.candidates:[])].filter(Boolean)){
   if(!p||![p.w,p.h,p.t,p.tol,p.web].every(Number.isFinite)||!Array.isArray(p.holes)||p.holes.length>16||p.holes.some(x=>!Array.isArray(x)||x.length!==3||!x.every(Number.isFinite)))throw Error('Invalid saved loop geometry.');

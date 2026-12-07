@@ -20,7 +20,7 @@ test('each judgment stage receives citations and carries prior drafts forward, w
  assert.deepEqual(r.pipeline.research,basis);
  assert.match(stageDraftMarkdown(r.pipeline),/Prior interface decision/);
  r.pipeline.planning=planDelivery(r,{});
- assert.equal(r.pipeline.planning.modelAdvice.length,5);
+ assert.equal(r.pipeline.planning.modelAdvice.length,Object.keys(MODEL_TASKS).length);
  assert.equal(r.pipeline.planning.stageResults.at(-1).status,'Blocked');
  const publicPackage=pipelineFiles({...r.pipeline,objectives:undefined});
  assert.ok(publicPackage.some(([name])=>name==='05-qwen-stage-drafts.md'));

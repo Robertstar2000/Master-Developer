@@ -1,9 +1,10 @@
 import * as E from './engine.mjs';
+import {validRun} from './autoloop.mjs';
 const clip=(x,n=600)=>typeof x==='string'?x.slice(0,n):'';
 const list=(rows,fmt)=>(rows??[]).slice(0,18).map(x=>'- '+fmt(x)).join('\n');
 const ahead={research:'research',synthesis:'research',objectives:'develop',handoff:'engineer',concept:'engineer',design:'engineer',assess:'engineer',pre:'engineer',science:'engineer',post:'engineer',package:'engineer',planning:'review'};
 export function automaticStage(s,stage,r=s.designLoop){
- if(!r||r.brief!==E.current(s,'brief')?.id||E.current(s,'brief')?.status!=='approved'||r.recordId!==s.id)return '';
+ if(!validRun(s,r))return '';
  if(ahead[r.phase]===stage&&r.status==='running')return 'running';
  if(ahead[r.phase]===stage&&r.status==='paused')return 'paused';
  const done={research:r.pipeline?.research,develop:r.pipeline?.objectives,engineer:r.output,review:r.pipeline?.planning};
@@ -12,7 +13,7 @@ export function automaticStage(s,stage,r=s.designLoop){
 }
 const suggestion=x=>x?.status==='draft'?'\n\nQwen suggestion (not validated): '+clip(x.analysis)+'\nSuggested check: '+clip(x.nextCheck)+' ['+(x.citations??[]).join(', ')+']':'';
 export function syncHandoffs(s,r=s.designLoop){
- if(!r||r.brief!==E.current(s,'brief')?.id||E.current(s,'brief')?.status!=='approved'||r.recordId!==s.id)return false;
+ if(!validRun(s,r))return false;
  const p=r.pipeline??{},h=p.research,o=p.objectives,e=p.engineering,plan=p.planning;
  if(!h||!r.evidenceBrief?.body)return false;
  const rows=[
