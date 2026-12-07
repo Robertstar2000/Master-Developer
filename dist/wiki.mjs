@@ -1,3 +1,4 @@
+import {runSummary,validateRun} from './autoloop.mjs';
 import {stageGuidance} from './guidance.mjs';
 import {STAGES,current,goodUrl,dependencies} from './engine.mjs';
 import {studioGraph,validateStudio} from './studio.mjs';
@@ -47,6 +48,8 @@ export function graph(state){
  for(const x of state.blockers){e(x.id,'blocks','stage:'+x.stage);if(x.resolution){e(x.resolution.trialId,'resolves',x.id);e(x.resolution.trialId,'corrects','stage:'+x.resolution.from);}}
  for(const x of state.trials)e(x.id,'tests',x.blocker);
  for(const x of state.tasks){e('stage:review','tracks',x.id);for(const k of dependencies(x))e(x.id,'depends_on',k);}
+ const allRuns=[...(state.loopHistory||[]),...(state.designLoop?[state.designLoop]:[])];
+ for(const x of allRuns){n(x.id,'design-loop','Automated design loop for brief r'+x.briefRev,x.question||x.output?.title||'Design research, assessments and trial history.',x.status,'develop');e(x.id,'uses_brief',x.brief);e('stage:develop','records',x.id);for(const r of x.records||[])e(x.id,'references',r.id);}
  const st=studioGraph(state);for(const x of st.nodes)n(x.id,x.kind,x.title,x.body,x.status,x.stage);for(const x of st.edges)e(x.from,x.rel,x.to);
  return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
 }
@@ -63,7 +66,7 @@ export function projectPack(state,focus,{withFiles=true}={}){
  return {format:'DesignLoopStagePack/1',stage:focus,projectId:state.id,brief:state.brief,processGuidance:stageGuidance(focus),
   warning:'Context includes drafts, superseded artifacts and downstream feedback. Preserve statuses. No evidence or approval is implied by a link.',
   graph:graph(state),pinnedInputs:current(state,focus)?.context??null,
-  stageOutputs:state.records,events:state.events,
+  stageOutputs:state.records,events:state.events,automatedDesign:state.designLoop?runSummary(state.designLoop):null,
   evidence:state.sources,blockers:state.blockers,trials:state.trials,tasks:state.tasks,studio:state.studio??{},
   wiki:{notes:state.wiki.notes,corrections:state.wiki.corrections,files:state.wiki.files.map(({data,...x})=>withFiles?{...x,data}:x)}};
 }
@@ -108,5 +111,8 @@ export function cleanImport(input){
   state.wiki.notes.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.body,15000)||!Number.isInteger(x.rev)||!stage(x.stage)&&x.stage!=='all')||
   state.wiki.files.some(x=>!x||!id(x.id)||!string(x.name,300)||!string(x.summary,2000)||!string(x.data,360000)||!/^[A-Za-z0-9+/]*={0,2}$/.test(x.data)||!stage(x.stage)&&x.stage!=='all')))throw Error('The attached wiki entries are invalid.');
  validateStudio(state);
+ if(state.designLoop)validateRun(state.designLoop);
+ if(state.loopHistory&&(!Array.isArray(state.loopHistory)||state.loopHistory.length>8))throw Error('Invalid design loop history.');
+ for(const run of state.loopHistory||[])validateRun(run);
  return hydrate(structuredClone(state));
 }

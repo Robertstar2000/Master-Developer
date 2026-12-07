@@ -10,3 +10,4 @@
 .kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}.kanban>section{background:#e6efe8;border-radius:.5rem;padding:.5rem;min-width:0}.kanban h3{margin:.3rem 0 .5rem;font-size:.9rem;text-transform:capitalize;color:#253c2d}
 
 .card ol>li+li,.card ul>li+li{margin-top:.45rem}
+.loop-comparison{display:block;max-width:38rem;width:100%;color:#274b43;margin:1rem auto}

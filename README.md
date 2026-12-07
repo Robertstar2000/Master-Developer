@@ -106,3 +106,35 @@ checklist, and stage context exports and both AI handoff paths carry
 stage-specific guidance. The guide treats bracketed example settings as examples
 rather than project configuration. It does not turn on schedulers, integrations,
 external messages, repository writes, merges, or production changes.
+
+## Automatic design loop
+
+Approve a saved design brief to start the browser-local design loop. The
+loop pins that brief revision and automatically moves through evidence
+research, candidate design and assessment. On a blocker it makes up to
+four research/repair/reassessment passes, attempts a bounded numerical
+science trial where input evidence permits, and makes up to four more
+passes with the result. Successful rechecks leave the loop early. A
+remaining blocker becomes one explicit owner question with its run log.
+An inapplicable experiment is labelled **not run**, not passed.
+
+The no-account site runs while open, checkpoints each step locally and
+resumes active runs when reopened. It is not a cloud scheduler, does not
+run an LLM, and does not infer arbitrary dimensions from prose. Local
+evidence and curated method references are always available. Only an
+explicit public literature query entered and approved in the brief can
+be sent to Crossref, whose results remain unreviewed leads.
+
+Automatic geometry is limited to flat, non-load-critical fixture plates
+with owner-entered stock, dimensions, tolerances and optional hole pattern.
+The loop does not change those dimensions or hole diameters. Hole centers
+may move only within the owner-entered allowance. The optional reference
+uses supplied measurements, source URL, and optional matching tolerance. With separate approval, it can fill otherwise blank dimensions and hole positions from that reference.
+The loop compares envelope dimensions and shows a same-scale top view;
+it does not extract drawings or claim an independent visual match.
+
+A successful fixture run exports a draft build-and-test ZIP with SVG/DXF/STL,
+parametric inputs, an editable Word design document, material list, build
+instructions, and an unrun inspection record. Manual verification and
+approval still apply. Unsupported requests stop with the evidence gaps
+instead of a substitute geometry or manufactured test results.

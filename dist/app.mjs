@@ -1,3 +1,5 @@
+import * as A from './autoloop.mjs';
+import {svg as drawingSvg} from './drawings.mjs';
 import {handbook,stageGuidance,guidanceText} from './guidance.mjs';
 import * as E from './engine.mjs';
 import * as W from './wiki.mjs';
@@ -11,9 +13,9 @@ const iso=()=>new Date().toISOString().slice(0,10);
 const statusText={ready:'Ready',locked:'Waiting',draft:'Draft',approved:'Approved',stale:'Needs revision'};
 let state=Store.localSnapshot()||E.empty(), tab=new URLSearchParams(location.search).get('view')==='guide'?'guide':'stage', results=[], resultStatus='', lastQuery='', report='', calc='', lastTrial=null;
 let persistence='Ready to save', projectList=[], wikiFilter='', editNoteId='', writeQueue=Promise.resolve(), userChanged=false;
-let studioPage='overview', studioDrawing=null;
+let studioPage='overview', studioDrawing=null, loopWorking=null;
 function resetScratch(){results=[];resultStatus='';lastQuery='';report='';calc='';lastTrial=null;wikiFilter='';editNoteId='';studioPage='overview';studioDrawing=null;searchRun++;}
-const views=[['stage','Current stage'],['studio','Project tools'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources'],['guide','Process guide']];
+const views=[['stage','Current stage'],['loop','Design loop'],['studio','Project tools'],['wiki','Project wiki & graph'],['evidence','Evidence & research'],['science','Science loop'],['delivery','Delivery & risks'],['history','History & sources'],['guide','Process guide']];
 const refs=[
  ['PM Accelerator','Robertstar2000/project-management-accelerator--production-version','e36aa1f07ee358aa90bdd953b4faa2a4a3a72e0a','Nine delivery phases; supplemented with the source-backed risk brief from the supplied reference.'],
  ['Hypatia Pro','Robertstar2000/Hypatia-Pro','dcbb3eef3f47f86d084089eb6476fecc5fad4ef2','Ten scientific stages and three pure calculation functions.'],
@@ -30,14 +32,14 @@ const two=(l,r)=>`<div class="columns"><div>${l}</div><div>${r}</div></div>`;
 const known=(text)=>text?.trim()||'Not recorded';
 function flash(msg,bad=false){$('notice').textContent=msg;$('notice').classList.toggle('bad',bad);}
 function status(value){persistence=value;const el=$('save-state');if(el)el.textContent=value;}
-async function show(msg){
+async function show(msg,{paint=true}={}){
  userChanged=true;
  const snapshot=structuredClone(state);status('Saving…');
  const job=writeQueue.catch(()=>{}).then(()=>Store.persist(snapshot));writeQueue=job;
  try{
   await job;if(state.id===snapshot.id)state.savedAt=snapshot.savedAt;
-  projectList=await Store.projects();status('Saved on this device');render();if(msg)flash(msg);
- }catch(e){status('Not saved');render();flash(e.message,true);}
+  projectList=await Store.projects();status('Saved on this device');if(paint)render();if(msg)flash(msg);return true;
+ }catch(e){status('Not saved');if(paint)render();flash(e.message,true);return false;}
 }
 function populateProjects(){
  const picker=$('project-picker'),all=projectList.some(x=>x.id===state.id)?projectList:[{id:state.id,title:state.brief?.title||'New project'},...projectList];
@@ -58,6 +60,65 @@ function guideView(){
  return card('Process guide','<p>Two playbooks, one review loop. These are drafting and review instructions, not permission to run unattended work.</p>')+
  handbook.map(x=>card(x.title,'<ol>'+x.steps.map(y=>'<li>'+S(y)+'</li>').join('')+'</ol>')).join('');
 }
+function loopInputs(o){
+ const f=(n,l,p='')=>fld(n,l,o[n],{type:'number',placeholder:p});
+ const af=(n,l,p='')=>fld(n,l,o[n],{area:true,placeholder:p});
+ return '<details><summary>Optional automated design inputs</summary><p>Approval starts the design loop. Leave the geometry unset for an evidence and gap review. Automatic geometry is limited to flat, non-load-critical fixture plates.</p>'+
+ choose('loopType','Supported geometry',[['','No part template'],['plate','Flat fixture plate']],o.loopType)+
+ fld('loopPart','Part number',o.loopPart,{placeholder:'DL-PLATE-01'})+fld('loopMaterial','Stock material and condition',o.loopMaterial,{placeholder:'Material from the approved design inputs'})+
+ '<div class="row">'+f('loopW','Width (mm)')+f('loopH','Depth (mm)')+f('loopT','Thickness (mm)')+'</div>'+
+ '<div class="row">'+f('loopTol','General tolerance ±mm')+f('loopWeb','Minimum web (mm)')+f('loopShift','Allowed hole-center movement (mm, default none)')+'</div>'+
+ af('loopHoles','Through holes: X, Y, diameter in mm','One hole per line; origin is lower-left in top view.')+
+ '<details><summary>Reference design comparison</summary>'+fld('loopAnalogUrl','Reference drawing URL',o.loopAnalogUrl)+fld('loopAnalog','Reference width, depth, thickness (mm)',o.loopAnalog)+af('loopAnalogHoles','Reference through-hole X, Y, diameter (optional)')+f('loopMatch','Maximum envelope difference (mm, optional)')+'<label class="check"><input type="checkbox" name="loopSeed" '+(o.loopSeed==='on'?'checked':'')+'> Use these reference dimensions and holes wherever the candidate inputs are blank</label></details>'+
+ '<details><summary>Optional public literature lookup</summary><p>Only a short public query you approve is sent to Crossref. Do not enter anything confidential.</p>'+fld('loopPublicQuery','Public search query',o.loopPublicQuery)+
+ '<label class="check"><input type="checkbox" name="loopShare" '+(o.loopShare==='on'?'checked':'')+'> Send this public query when I approve the brief</label></details></details>';
+}
+function loopView(){
+ const r=state.designLoop,approved=E.current(state,'brief')?.status==='approved';
+ if(!r||!A.validRun(state,r))return card('Automated design loop','<p>'+S(approved?'Run the loop for the currently approved brief.':'Approve the design brief to start research automatically.')+'</p>'+
+ (approved?b('Start design loop','loop-start'):act('Open design brief','stage','brief')));
+ const names={running:'Running',paused:'Paused',ready:'Draft build-and-test package ready',human:'Human guidance needed',error:'Run stopped'};
+ const links=r.records.map(x=>'<li>'+(E.goodUrl(x.url)?'<a href="'+S(E.goodUrl(x.url))+'" target="_blank" rel="noopener noreferrer">'+S(x.title)+'</a>':S(x.title))+' <small>'+S(x.status)+'</small></li>').join('');
+ const list=r.journal.slice().reverse().map(x=>'<li><strong>'+S(x.phase)+' · '+S(x.summary)+'</strong><p>'+S(x.detail)+'</p></li>').join('');
+ const controls=r.status==='running'?b('Pause','loop-pause','outline'):
+ r.status==='paused'?b('Resume','loop-continue'):r.status==='error'?b('Restart design loop','loop-start'):'';
+ const a=r.analogue;
+ let output=controls;
+ if(r.status==='human')output+='<p class="result fail">'+S(r.question)+'</p><ul>'+r.problem.map(x=>'<li>'+S(x.summary)+'</li>').join('')+'</ul>'+act('Revise or complete the brief','stage','brief')+
+ form('loop-guidance',fld('guidance','Add evidence or guidance before trying again','',{area:true,req:true})+b('Save guidance and rerun'));
+ if(r.status==='ready')output+='<p>The geometry passed automated screening. Review the package against the full approved brief before building; physical tests and independent release are still pending.</p>'+b('Download build-and-test ZIP','loop-download');
+ if(r.status==='error')output+='<p class="result fail">'+S(r.question)+'</p>';
+ if(r.status!=='running')output+=b('Download evidence log','loop-log','outline');
+ return card('Automated design loop','<p class="badge">'+S(names[r.status]||r.status)+' · Brief r'+S(r.briefRev)+'</p><p>Initial fix attempts: '+S(r.pre)+'/4 · After science: '+S(r.post)+'/4</p>'+output)+
+ (a?card('Reference comparison','<p>'+S(a.status)+'</p>'+(a.delta?'<p>Candidate minus reference (width / depth / thickness): '+S(a.delta.join(' / '))+' mm.</p>'+A.comparisonSVG(r):'')):'')+
+ (r.status==='ready'&&r.output?card('Draft engineering drawing','<details><summary>Preview dimensioned sheet</summary><div class="drawing-preview"><img alt="Three-view drawing of the candidate fixture" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawingSvg({...r.output,body:'Draft geometry only. Inspect against the approved requirements.'}))+'"></div></details>'):'')+
+ card('Research evidence',links?'<ul>'+links+'</ul>':'<p>Waiting for research.</p>')+
+ card('Run log',list?'<ol>'+list+'</ol>':'<p>Starting research.</p>');
+}
+async function driveLoop({allowPublic=false}={}){
+ const project=state, run=project.designLoop;
+ if(!run||run.status!=='running'||loopWorking===run)return;
+ loopWorking=run;
+ const action=async()=>{
+  try{
+   while(state===project&&project.designLoop===run&&run.status==='running'&&A.validRun(project,run)){
+    const was=run.phase;
+    A.advance(project);
+    if(was==='research'&&allowPublic){await A.liveResearch(run,E.current(project,'brief')?.briefSnapshot??{});allowPublic=false;}
+    if(state!==project||project.designLoop!==run)break;
+    if(!await show(undefined,{paint:tab==='loop'})){run.status='error';run.question='Automatic progress could not be saved. Export your workspace before proceeding.';if(tab==='loop')render();break;}
+    if(run.status==='running')await new Promise(resolve=>setTimeout(resolve,160));
+   }
+  }catch(err){
+   if(state!==project||project.designLoop!==run)return;
+   run.status='error';run.question='The run stopped: '+String(err.message||err).slice(0,240);await show(undefined,{paint:tab==='loop'});
+  }
+ };
+ try{
+  if(navigator.locks){await navigator.locks.request('workbench-design-loop-'+project.id,{ifAvailable:true},async lock=>{if(lock)await action();else flash('This project’s design loop is already active in another tab.');});}
+  else await action();
+ }finally{if(loopWorking===run)loopWorking=null;}
+}
 function stageView(){
  const s=E.STAGES.find(x=>x.id===state.focus), brief=state.brief||{}, r=E.current(state,s.id), prev=E.STAGES[E.STAGES.indexOf(s)-1], upstream=prev&&E.current(state,prev.id);
  let body=`<p class="muted">${S(s.prompt)}</p>`;
@@ -70,7 +131,7 @@ function stageView(){
     `<div class="row">${choose('discipline','Discipline',[['','Choose a discipline'],...engineeringDisciplines.map(x=>[x,x])],brief.discipline||'')}${fld('owner','Decision owner',brief.owner,{req:true,placeholder:'Name or role'})}</div>`+
     fld('constraints','Constraints and exclusions',brief.constraints,{area:true,placeholder:'Budget, power, footprint, schedule or scope.'})+
     fld('acceptance','Acceptance criteria',brief.acceptance,{area:true,req:true,placeholder:'State a measurable result and how it will be checked.'})+
-    b('Save brief & continue'));
+    loopInputs(brief)+b('Save brief & continue'));
   }else{
    const promptState=r?.status==='stale'?'The earlier text is provided for revision. Saving pins it to the newly approved predecessor.':'A draft becomes a handoff only after review.';
    body+=`<p class="tiny">${S(promptState)}</p>`+
@@ -172,7 +233,7 @@ function render(){
  populateProjects();
  $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id);return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${statusText[st]}</span><span>${s.name}</span></button>`;}).join('');
  $('tabs').innerHTML=views.map(([id,label])=>`<button type="button" data-act="${id}" aria-current="${id===tab}">${label}</button>`).join('');
- $('panel').innerHTML=({stage:stageView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>processCard('science')+scienceView(),delivery:()=>processCard('delivery')+deliveryView(),history:historyView,guide:guideView})[tab]();
+ $('panel').innerHTML=({stage:stageView,loop:loopView,studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>processCard('science')+scienceView(),delivery:()=>processCard('delivery')+deliveryView(),history:historyView,guide:guideView})[tab]();
 }
 const clipboard=async t=>{
  try{await navigator.clipboard.writeText(t);flash('Copied to clipboard.');}
@@ -233,11 +294,23 @@ $('panel').addEventListener('submit',async e=>{
  if(k?.startsWith('studio-')){const r=studioSubmit(state,k.slice(7),v); if(r.html&&$('studio-results'))$('studio-results').innerHTML=r.html;if(r.file)download(r.file.name,r.file.data,r.file.mime);if(r.saved){if(r.reopen)tab='stage';await show(r.reopen?'Change recorded. Earlier stage reopened.':'Project record saved.');}return;}
  switch(k){
  case 'brief':{
-  const summary=[`Design: ${v.goal}`,`Owner: ${v.owner}`,`Discipline: ${known(v.discipline)}`,`Constraints: ${known(v.constraints)}`,`Acceptance: ${v.acceptance}`].join('\n');
+  const geometry=v.loopType==='plate'?[`Fixture plate: ${known(v.loopPart)} · ${known(v.loopMaterial)}`,`Nominal width × depth × thickness (mm): ${known(v.loopW)} × ${known(v.loopH)} × ${known(v.loopT)}`,`Tolerance ±${known(v.loopTol)} mm; minimum web ${known(v.loopWeb)} mm; allowed hole center movement ${v.loopShift||'0'} mm`,`Hole pattern (x, y, diameter in mm): ${v.loopHoles||'none entered'}`,`Reference seeding: ${v.loopSeed==='on'?'allowed for blank geometry':'off'}; reference envelope: ${known(v.loopAnalog)}; source: ${known(v.loopAnalogUrl)}`]:[];
+ const summary=[`Design: ${v.goal}`,`Owner: ${v.owner}`,`Discipline: ${known(v.discipline)}`,`Constraints: ${known(v.constraints)}`,`Acceptance: ${v.acceptance}`,...geometry].join('\n');
   const r=E.save(state,'brief',summary,'Operator');state.brief=v;r.briefSnapshot=structuredClone(v);state.focus='research';tab='stage';await show('Brief saved and carried into Research.');break;
  }
  case 'stage': E.save(state,state.focus,v.body,v.author);show('Revision saved for review.');break;
- case 'approve': state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);show('Handoff approved.');break;
+ case 'approve':{
+  const brief=state.focus==='brief';state.focus=E.approve(state,state.focus,v.reviewer,v.evidence);
+  if(brief){A.begin(state);tab='loop';if(await show('Brief approved. Design loop started.'))void driveLoop({allowPublic:true});}
+  else await show('Handoff approved.');
+  break;
+ }
+ case 'loop-guidance':{
+  if(!A.validRun(state)||state.designLoop.status!=='human')throw Error('There is no current run awaiting guidance.');
+  const evidence=v.guidance.trim();if(!evidence)throw Error('Enter your guidance.');
+  W.addNote(state,{title:'Owner guidance for design loop',body:evidence,stage:'develop'});
+  A.begin(state,{resume:true});if(await show('Guidance recorded. Rerunning the loop.'))void driveLoop();break;
+ }
   case 'wiki-filter':wikiFilter=v.q;render();break;
  case 'wiki-correction':{const x=W.addCorrection(state,v);E.invalidate(state,x.to,x.title);tab='stage';await show('Change recorded. Earlier context and downstream evidence are available here.');break;}
  case 'wiki-note':{const p=W.addNote(state,{...v,base:editNoteId});editNoteId='';E.note(state,`Wiki page saved: ${p.title} r${p.rev}`);await show('Wiki page saved.');break;}
@@ -296,6 +369,11 @@ document.addEventListener('click',async e=>{
   return;
  }
  switch(k){
+ case 'loop-start':{const r=A.begin(state,{resume:true});if(!r)throw Error('Approve the design brief first.');tab='loop';if(await show('Design loop started.'))void driveLoop();break;}
+ case 'loop-pause':{if(state.designLoop?.status==='running'){state.designLoop.status='paused';await show('Design loop paused.');}break;}
+ case 'loop-continue':{if(A.validRun(state)&&state.designLoop.status==='paused'){state.designLoop.status='running';if(await show('Design loop resumed.'))void driveLoop();}break;}
+ case 'loop-download':{if(!A.validRun(state))throw Error('This run does not match the current approved brief.');download('Build-and-test-draft.zip',A.loopArchive(state.designLoop),'application/zip');break;}
+ case 'loop-log':{if(!A.validRun(state))throw Error('No current run.');download('Design-loop-evidence.md',A.runMarkdown(state.designLoop),'text/markdown');break;}
  case 'stage-export':download('Design-Loop-'+(id||state.focus)+'-context.json',JSON.stringify(W.projectPack(state,id||state.focus),null,2),'application/json');break;
  case 'wiki-download':download('Design-Loop-Wiki.md',W.wikiMarkdown(state),'text/markdown');break;
  case 'graph-download':download('Design-Loop-Graph.json',JSON.stringify(W.graph(state),null,2),'application/json');break;
@@ -331,7 +409,7 @@ state=W.hydrate(state);
 $('project-picker').addEventListener('change',async e=>{
  const id=e.target.value;if(id===state.id)return;await writeQueue.catch(()=>{});
  const rec=await Store.load(id);if(!rec){flash('That workspace could not be opened from this browser. Try restoring its export.',true);return;}
- resetScratch();state=rec;tab='stage';await show('Workspace reopened.');
+ resetScratch();state=rec;tab=A.validRun(state)?'loop':'stage';await show('Workspace reopened.');if(A.validRun(state))void driveLoop();
 });
 $('restore-file').addEventListener('change',async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f)return;
@@ -349,5 +427,9 @@ Promise.all([Store.load(),Store.projects()]).then(([old,list])=>{
   status('Saved on this device');
   if(!list.some(x=>x.id===state.id)||state.schema===1){state.schema=2;show();}
  }
- if(!userChanged)render();
+ if(!userChanged){
+  if(tab==='stage'&&!state.designLoop&&E.current(state,'brief')?.status==='approved'&&!E.current(state,'research')){
+   A.begin(state);tab='loop';void show('Resuming the already approved brief.').then(ok=>{if(ok)void driveLoop();});
+  }else if(A.validRun(state)&&state.designLoop.status==='running'){tab='loop';render();void driveLoop();}else render();
+ }
 });
