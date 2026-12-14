@@ -1,3 +1,6 @@
+import {evidenceSeeds} from './evidence-claims.mjs';
+import {fabricationPDF} from './fabrication-pdf.mjs';
+import {bundleManifest} from './studio-flow.mjs';
 import {step} from './step-export.mjs';
 import {sourceDraft} from './evidence-brief.mjs';
 import {collectRequirements,pruneObjectives,engineeringHandoff,planDelivery,pipelineFiles,validatePipeline} from './pipeline.mjs';
@@ -169,6 +172,8 @@ export function advance(s){
  const r=s.designLoop;if(r?.status!=='running')return false;
  if(!validRun(s,r)){r.status='superseded';return false;}
  const c=config(s);
+ const boundProfile=['bracket','enclosure','electrical','filter','process','thermal','instrument'].includes(c.workflowAdapter);
+ const planOnly=c.loopType!=='plate'&&(boundProfile||['research','execution'].includes(c.workType));
  r.pipeline??={};
  if(!r.pipeline.engineering&&['design','assess','pre','science','post','package','planning'].includes(r.phase)){
   r.pipeline.research=collectRequirements(s,r,c);
@@ -184,6 +189,7 @@ export function advance(s){
   if(saved&&!saved.automation&&['draft','approved'].includes(saved.status)&&saved.briefRef===r.brief&&saved.from===r.brief){
    r.records.push({id:saved.id,title:'Saved Research · r'+saved.rev,use:saved.body.slice(0,3600),status:'Owner research evidence; verify claims against cited originals',kind:'Research handoff'});
   }
+  for(const x of evidenceSeeds(s,r.brief))if(!r.records.some(y=>y.id===x.id))r.records.push(x);
   const ref=reference(c);if(ref)r.records.push({id:'owner-analogue',title:'Reference drawing supplied with the approved brief',url:ref.url,use:'Source of owner-entered envelope and hole geometry; visual comparison is based on these inputs, not automated drawing extraction.',status:'Owner-supplied geometry',kind:'Visual reference'});
   const lanes=researchLanes(s,target);
   for(const [name,items] of Object.entries(lanes))for(const x of items.slice(0,4))if(!r.records.some(y=>y.id===x.id))r.records.push({id:x.id,title:x.title,url:x.url,use:x.excerpt||'Check the original source for relevance.',status:name==='visuals'?'Matching visual reference':'Matching specification evidence',thumb:x.thumb||null,kind:x.sourceType||null});
@@ -209,7 +215,9 @@ export function advance(s){
   if(r.pipeline.modelDrafts?.objectives?.status==='draft')h.objectiveAdvice=r.pipeline.modelDrafts.objectives;
   r.pipeline.engineering=h;
   log(r,'handoff','Passed objectives and requirements to Engineering',h.controls.length+' controlling brief requirements, '+h.candidates.length+' advisory research candidates, '+h.images.length+' visual references.');
-  r.phase='concept';break;
+  if(planOnly){r.workflowOnly=boundProfile?'discipline':c.workType;log(r,'handoff','Scoped the run to the requested outcome',boundProfile?'The selected discipline adapter handles the native deliverable; the general loop does not invent substitute geometry.':'No fabrication geometry requested. A physical test is planned and recorded separately.');r.phase='planning';}
+  else r.phase='concept';
+  break;
  }
  case 'concept':{
   const h=r.pipeline.engineering;
@@ -235,9 +243,9 @@ export function advance(s){
  case 'planning':{
   const p=planDelivery(r,c);r.pipeline.planning=p;
   log(r,'planning','Generated delivery work breakdown and ran the readiness check',p.stageResults.map(x=>x.name+': '+x.status).join('; ')+'. '+p.actions);
-  r.status=r.output?'ready':'human';r.finished=NOW();
+  r.status=r.output||r.workflowOnly&&!r.problem.length?'ready':'human';r.finished=NOW();
   if(r.status==='human')r.question=makeQuestion(r);
-  note(s,r.output?'Automated design and planning drafts ready for review.':'Automated plan documents the open engineering decision.');break;
+  note(s,r.output?'Automated design and planning drafts ready for review.':r.workflowOnly&&r.status==='ready'?'Requested workflow and evidence drafts ready for review.':'Automated plan documents the open engineering decision.');break;
  }
  default:r.status='error';r.question='The saved run had an unknown step. Restart it after review.';
  }
@@ -273,12 +281,14 @@ export function runMarkdown(r){
  const spec=['## Design brief objective',o.brief||'Not recorded','## Requirements and limitations',o.acceptance||'No narrative acceptance recorded.',o.constraints||'No narrative constraints recorded.','Width '+w+' mm × depth '+h+' mm × thickness '+t+' mm. General linear tolerance ±'+tol+' mm. Minimum web '+web+' mm. Narrative acceptance criteria require review; only the explicit geometry was automatically checked.','Hole coordinates are from the lower-left origin of the upper view. '+(holes.map((x,i)=>'H'+(i+1)+': X '+x.x+' mm, Y '+x.y+' mm, diameter '+x.d+' mm through').join('; ')||'No holes.'),'## Bill of material','1 × '+o.material+' rectangular stock blank; obtain stock and certificate to the required material condition. No fasteners or mating parts included.','## Prototype build sequence','1. Verify stock against the material identification and drawing revision. 2. Cut or machine the blank to the released dimensions. 3. Establish the datum corner, locate and create each through-hole, deburr and clean. 4. Inspect the finished part against the drawing before use. Confirm shop-specific fixturing and process with a qualified reviewer.','## Inspection and test plan — not run','Verify caliper calibration before measuring width, depth and thickness. Check each hole diameter with suitable pin gauges and coordinate location against the datum. Verify any mating fit on a benign mock-up. Record drawing revision, instrument, measured value, date and disposition. No structural, flight or safety qualification was performed.','## Recorded analysis','Computed minimum web surplus: '+(o.margin===null?'not applicable without holes':o.margin+' mm')+'. Confirm drawings, manufacturing process and all use-specific requirements before release.'];
  return [...base,...spec].join('\n\n');
 }
-export function loopArchive(r){
+export function loopFiles(r){
  if(r.status!=='ready'||!r.output)throw Error('A build-and-test draft is not available yet.');
  const d={...r.output,body:'Deburr and inspect. Verify material condition against approved design inputs. Draft geometry only.'};
  const doc=runMarkdown(r);
- return zip([...pipelineFiles(r.pipeline),...(r.evidenceBrief?[['00-evidence-brief.md',r.evidenceBrief.body]]:[]),['design.md',doc],['design.docx',docx(doc)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate.step',step(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']]);
+ return [...pipelineFiles(r.pipeline),...(r.evidenceBrief?[['00-evidence-brief.md',r.evidenceBrief.body]]:[]),['design.md',doc],['design.docx',docx(doc)],['plate.pdf',fabricationPDF(d)],['plate.svg',svg(d)],['plate.dxf',dxf(d)],['plate.stl',stl(d)],['plate.step',step(d)],['plate-parameters.json',JSON.stringify({format:'DesignLoopDrawing/1',drawing:d},null,2)],['run-evidence.json',JSON.stringify(r,null,2)],['inspection-log.csv','check,nominal_or_limit,measured,units,instrument,date,disposition\nwidth,'+d.part.w+',,mm,,,NOT RUN\ndepth,'+d.part.h+',,mm,,,NOT RUN\nthickness,'+d.part.t+',,mm,,,NOT RUN\n'+d.part.holes.flatMap((h,i)=>['H'+(i+1)+' X,'+h.x,'H'+(i+1)+' Y,'+h.y,'H'+(i+1)+' diameter,'+h.d]).map(x=>x+',,mm,,,NOT RUN').join('\n')+'\n']];
 }
+export function loopArchive(r){return zip(loopFiles(r));}
+export async function tracedArchive(r){const files=loopFiles(r);const manifest=await bundleManifest(r,files);return zip([...files,['manifest.json',JSON.stringify(manifest,null,2)]]);}
 export function comparisonSVG(r){
  const p=r.candidate,a=r.analogue;if(!p||!a?.values)return '';
  const [w,h]=a.values;const sc=Math.min(100/Math.max(w,p.w),55/Math.max(h,p.h));
@@ -318,7 +328,8 @@ export function validateRun(r){
  }
  validatePipeline(r.pipeline);
  if(r.evidenceBrief&&(!['model','model-selected','source-only'].includes(r.evidenceBrief.status)||r.evidenceBrief.brief!==r.brief||typeof r.evidenceBrief.body!=='string'||r.evidenceBrief.body.length>12000))throw Error('Invalid model evidence brief in backup.');
- if(r.status==='ready'&&(!r.output||!r.candidate))throw Error('Missing automated design output.');
+ if(r.workflowOnly!==undefined&&(!['research','execution','discipline'].includes(r.workflowOnly)||r.output||r.candidate))throw Error('Invalid scoped workflow.');
+ if(r.status==='ready'&&(!r.output||!r.candidate)&&!(r.workflowOnly&&r.pipeline?.planning&&!r.problem.length))throw Error('Missing automated design output.');
 }
 
 export async function liveVisualResearch(r,c,options){

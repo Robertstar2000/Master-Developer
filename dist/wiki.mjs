@@ -1,3 +1,7 @@
+import {validateWorkspaceExtensions} from './studio-workspace-extensions.mjs';
+import {validateClaims} from './evidence-claims.mjs';
+import {validateDisciplineRuns} from './studio-vault.mjs';
+import {validateCadPackets} from './cad-packet.mjs';
 import {runSummary,validateRun} from './autoloop.mjs';
 import {stageGuidance} from './guidance.mjs';
 import {STAGES,current,goodUrl,dependencies} from './engine.mjs';
@@ -29,9 +33,15 @@ export function graph(state){
  for(const x of STAGES)n('stage:'+x.id,'stage',x.name,x.prompt,current(state,x.id)?.status||'not started',x.id);
  for(const x of state.records)n(x.id,x.stage==='brief'?'brief':'handoff',heading(x.stage)+' r'+x.rev,x.body,x.status,x.stage);
  for(const x of state.sources)n(x.id,'evidence',x.title,x.note,x.kind,x.stage);
+ for(const x of state.evidenceClaims??[])n(x.id,'evidence-claim',x.title,x.text+' · '+x.locator+' · '+x.scope,x.kind,'research');
  for(const x of state.blockers)n(x.id,'blocker',x.title,x.evidence,x.status,x.stage);
  for(const x of state.trials)n(x.id,'trial',x.hypothesis,x.method+'\nSource: '+x.source,x.pass?'candidate passed recorded checks':'baseline retained','science');
  for(const x of state.tasks)n(x.id,'task',x.title,x.source,x.status,'review');
+ for(const x of state.disciplineTrades??[])n(x.id,'engineering-trade',x.lane+' alternative screen',x.conclusion,'proposed','develop');
+ for(const x of state.benchStudies??[]){
+  n(x.uid,'bench-protocol',x.plan.spec.title,x.plan.basis.outcome+' · '+x.plan.id,'preregistered','research');
+  if(x.grade)n(x.uid+':grade','bench-evidence',x.plan.spec.title+' · '+x.grade.decision,x.grade.summary,'user-supplied','science');
+ }
  for(const x of state.wiki.notes)n(x.id,'note',x.title+' r'+x.rev,x.body,'saved',x.stage);
  for(const x of state.wiki.files)n(x.id,'file',x.name,x.summary,'saved',x.stage);
  for(const x of state.wiki.corrections)n(x.id,'correction',x.title,x.reason,'recorded',x.to);
@@ -42,6 +52,10 @@ export function graph(state){
  }
  for(const x of state.records){e('stage:'+x.stage,'produced',x.id);e(x.id,'derived_from',x.from);if(x.briefRef!==x.from)e(x.id,'uses_brief',x.briefRef);e(x.id,'supersedes',x.supersedes);for(const id of (x.wikiRefs||[]))e(x.id,'references',id);}
  for(const x of state.sources){e('stage:'+(x.stage||'research'),'has_evidence',x.id);if(x.briefRef)e(x.id,'researched_for',x.briefRef);}
+ for(const x of state.disciplineTrades??[]){e(x.id,'uses_brief',x.brief);e(x.id,'compares',x.workflow);}
+ for(const x of state.benchStudies??[]){e(x.uid,'uses_brief',x.brief);e(x.uid,'investigates',x.plan.spec.blockerId);e('stage:research','has_protocol',x.uid);e(x.uid+':grade','grades',x.uid);}
+ for(const x of state.sources)if(x.benchStudy)e(x.id,'derives_from',x.benchStudy+':grade');
+ for(const x of state.evidenceClaims??[]){e(x.id,'cites',x.source);e(x.id,'uses_brief',x.brief);e(x.id,'supersedes',x.supersedes);e('stage:research','records',x.id);}
  for(const x of state.wiki.notes){e('stage:'+x.stage,'documents',x.id);e(x.id,'supersedes',x.supersedes);}
  for(const x of state.wiki.files)e('stage:'+x.stage,'has_file',x.id);
  for(const x of state.wiki.corrections){e('stage:'+x.from,'reported',x.id);e(x.id,'corrects','stage:'+x.to);for(const a of x.affected||[])e(x.id,'stales',a);}
@@ -58,6 +72,22 @@ export function graph(state){
   }
   e(p.objectives?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.research?.id);e(p.engineering?.id,'uses',p.objectives?.id);e(p.concept?.id,'uses',p.engineering?.id);e(p.planning?.id,'uses',p.engineering?.id);}
  for(const x of state.records)if(x.automation){e(x.id,'drafted_from',x.automation.artifact);e(x.id,'produced_by',x.automation.run);}
+ for(const x of state.cadPackets||[]){n(x.id,'imported-cad',x.title+' r'+x.rev,'Externally supplied STEP, STL and PDF; physical verification pending.', 'draft','engineer');e(x.id,'uses_brief',x.brief);e(x.id,'supersedes',x.supersedes);e('stage:engineer','records',x.id);}
+ for(const x of (Array.isArray(state.disciplineRuns)?state.disciplineRuns:[]).slice(-24)){
+  if(typeof x?.id!=='string'||!Array.isArray(x.log))continue;
+  const obsolete=x.brief!==current(state,'brief')?.id||x.archived;
+  n(x.id,'discipline-workflow','Engineering workflow: '+x.lane,'Bounded draft engineering workflow · '+x.mode,obsolete?'historical':x.status,'engineer');
+  e(x.id,'uses_brief',x.brief);e('stage:engineer','records',x.id);e(x.id,'supersedes',x.supersedes);
+  for(const k of (x.parents||[]))e(x.id,'uses',k);
+  for(const [i,z] of x.log.slice(0,8).entries()){
+   if(typeof z?.label!=='string')continue;
+   const id=x.id+':'+i;n(id,'workflow-handoff',z.label,z.result,'draft','engineer');
+   e(x.id,'produces',id);if(i)e(id,'uses',x.id+':'+(i-1));
+  }
+  for(const [i,f] of (x.manifest?.files||[]).slice(0,55).entries()){
+   const fid=x.id+':file:'+i;n(fid,'engineering-artifact',f.name,'SHA-256 '+f.sha256,obsolete?'historical':'draft','engineer');e(fid,'exported_by',x.id);
+  }
+ }
  const st=studioGraph(state);for(const x of st.nodes)n(x.id,x.kind,x.title,x.body,x.status,x.stage);for(const x of st.edges)e(x.from,x.rel,x.to);
  return {format:'DesignLoopGraph/1',projectId:state.id,nodes,edges};
 }
@@ -75,7 +105,9 @@ export function projectPack(state,focus,{withFiles=true}={}){
   warning:'Context includes drafts, superseded artifacts and downstream feedback. Preserve statuses. No evidence or approval is implied by a link.',
   graph:graph(state),pinnedInputs:current(state,focus)?.context??null,
   stageOutputs:state.records,events:state.events,automatedDesign:state.designLoop?runSummary(state.designLoop):null,
+  engineeringWorkflows:(state.disciplineRuns??[]).slice(-24).map(x=>({id:x.id,brief:x.brief,rev:x.rev,lane:x.lane,log:x.log,manifest:x.manifest,parents:x.parents,status:x.status})),
   evidence:state.sources,blockers:state.blockers,trials:state.trials,tasks:state.tasks,studio:state.studio??{},
+  cadPackets:(state.cadPackets||[]).map(x=>({...x,artifacts:x.artifacts.map(({data,...a})=>a)})),
   wiki:{notes:state.wiki.notes,corrections:state.wiki.corrections,files:state.wiki.files.map(({data,...x})=>withFiles?{...x,data}:x)}};
 }
 export function addCorrection(state,{title,reason,from,to}){
@@ -118,9 +150,14 @@ export function cleanImport(input){
  if(state.wiki&&(!Array.isArray(state.wiki.notes)||!Array.isArray(state.wiki.files)||state.wiki.notes.length>300||state.wiki.files.length>30||
   state.wiki.notes.some(x=>!x||!id(x.id)||!string(x.title,600)||!string(x.body,15000)||!Number.isInteger(x.rev)||!stage(x.stage)&&x.stage!=='all')||
   state.wiki.files.some(x=>!x||!id(x.id)||!string(x.name,300)||!string(x.summary,2000)||!string(x.data,360000)||!/^[A-Za-z0-9+/]*={0,2}$/.test(x.data)||!stage(x.stage)&&x.stage!=='all')))throw Error('The attached wiki entries are invalid.');
- validateStudio(state);
+ const snapshot=structuredClone(state);
+ validateStudio(snapshot);
+ validateCadPackets(snapshot);
+ validateDisciplineRuns(snapshot);
+ validateClaims(snapshot);
+ validateWorkspaceExtensions(snapshot);
  if(state.designLoop)validateRun(state.designLoop);
  if(state.loopHistory&&(!Array.isArray(state.loopHistory)||state.loopHistory.length>8))throw Error('Invalid design loop history.');
  for(const run of state.loopHistory||[])validateRun(run);
- return hydrate(structuredClone(state));
+ return hydrate(snapshot);
 }

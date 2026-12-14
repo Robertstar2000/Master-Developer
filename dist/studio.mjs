@@ -62,7 +62,11 @@ export function compare(s,v){
  return add(s,'trades',{title:required(v.title,'trade title',200),a:required(v.a,'option A',200),b:required(v.b,'option B',200),criteria,aScore:score('a'),bScore:score('b'),body:required(v.body,'evidence and uncertainty'),stage:'develop'});
 }
 export function protocol(s,v){
- return add(s,'protocols',{title:required(v.title,'protocol title',200),hypothesis:required(v.hypothesis,'hypothesis'),body:required(v.body,'methods, controls and stop rule'),metric:required(v.metric,'metric and unit',200),criterion:required(v.criterion,'decision threshold',400),stage:'research',status:'locked snapshot'},v.previous);
+ const blocker=v.blocker?(s.blockers??[]).find(b=>b.id===v.blocker):null;
+ if(v.blocker&&!blocker)throw Error('Choose an existing blocker in this workspace.');
+ const baseline=current(s,'brief');
+ const mode=['simulation','bench','field','desk'].includes(v.mode)?v.mode:'desk';
+ return add(s,'protocols',{title:required(v.title,'protocol title',200),hypothesis:required(v.hypothesis,'hypothesis'),body:required(v.body,'methods, controls and stop rule'),metric:required(v.metric,'metric and unit',200),criterion:required(v.criterion,'decision threshold',400),mode,blocker:blocker?.id??null,baseline:baseline?.id??null,stage:'research',status:'locked snapshot'},v.previous);
 }
 export function parseCSV(text){
  if(typeof text!=='string'||text.length>90000)throw Error('CSV must be under 90 KB.');
@@ -113,7 +117,7 @@ export function change(s,v){
 }
 export function studioGraph(s){
  const nodes=collections.flatMap(k=>rows(s,k).map(x=>({id:x.id,kind:k,title:x.title,body:x.body||'',status:x.status||x.result||'recorded',stage:x.stage})));
- const edges=collections.flatMap(k=>rows(s,k).flatMap(x=>[['stage:'+x.stage,'records',x.id],[x.id,'supersedes',x.supersedes],[x.id,'verifies',x.requirement],[x.id,'uses_protocol',x.protocol],[x.id,'comments_on',x.revision],[x.id,'references',x.link],...(x.affected||[]).map(y=>[x.id,'stales',y])].filter(([, ,to])=>to).map(([from,rel,to])=>({from,rel,to}))));
+ const edges=collections.flatMap(k=>rows(s,k).flatMap(x=>[['stage:'+x.stage,'records',x.id],[x.id,'supersedes',x.supersedes],[x.id,'verifies',x.requirement],[x.id,'uses_protocol',x.protocol],[x.id,'tests',x.blocker],[x.id,'uses_brief',x.baseline],[x.id,'comments_on',x.revision],[x.id,'references',x.link],...(x.affected||[]).map(y=>[x.id,'stales',y])].filter(([, ,to])=>to).map(([from,rel,to])=>({from,rel,to}))));
  return {nodes,edges};
 }
 export function validateStudio(s){

@@ -7,7 +7,7 @@ export function automaticStage(s,stage,r=s.designLoop){
  if(!validRun(s,r))return '';
  if(ahead[r.phase]===stage&&r.status==='running')return 'running';
  if(ahead[r.phase]===stage&&r.status==='paused')return 'paused';
- const done={research:r.pipeline?.research,develop:r.pipeline?.objectives,engineer:r.output,review:r.pipeline?.planning};
+ const done={research:r.pipeline?.research,develop:r.pipeline?.objectives,engineer:r.output||(r.workflowOnly&&r.pipeline?.engineering),review:r.pipeline?.planning};
  if(stage==='engineer'&&r.status==='human'&&r.pipeline?.planning)return 'blocked';
  return done[stage]?'generated':'';
 }
@@ -19,7 +19,7 @@ export function syncHandoffs(s,r=s.designLoop){
  const rows=[
   ['research',h.id,r.evidenceBrief.body],
   ['develop',o?.id,o&&['Concept and trade · draft','Requirements and evidence: '+h.id,'Objectives from the approved brief and cited evidence:',list(o.selected,x=>x.label+': '+x.outcome+' ['+x.requirements.join(', ')+']'),'Controlling requirements and source IDs:',list(h.requirements,x=>x.id+' '+clip(x.text,270)+' ['+x.source+']'),'Source index:',list(h.sources,x=>x.id+' '+clip(x.title,140)+(x.url?' · '+x.url:''))].join('\n\n')+suggestion(p.modelDrafts?.objectives)],
-  ['engineer',r.output||plan?e?.id:null,e&&['Engineering package · draft',r.output?'Automated geometry screening completed; independent review and physical verification are pending.':'Engineering remains blocked. No build approval or physical result was recorded.','Trace: '+e.research+' → '+e.objectiveRecord,list(e.controls,x=>x.id+' '+clip(x.text,270)+'; verify: '+clip(x.check,160)),list(r.problem,x=>clip(x.summary)+' '+clip(x.ask))].join('\n\n')+suggestion(p.modelDrafts?.design)],
+  ['engineer',r.output||plan?e?.id:null,e&&['Engineering package · draft',r.output?'Automated geometry screening completed; independent review and physical verification are pending.':r.workflowOnly?'Engineering support is optional for this scoped workflow. No geometry or physical result was generated.':'Engineering remains blocked. No build approval or physical result was recorded.','Trace: '+e.research+' → '+e.objectiveRecord,list(e.controls,x=>x.id+' '+clip(x.text,270)+'; verify: '+clip(x.check,160)),list(r.problem,x=>clip(x.summary)+' '+clip(x.ask))].join('\n\n')+suggestion(p.modelDrafts?.design)],
   ['review',plan?.id,plan&&['Delivery plan · draft, not release','From engineering: '+(plan.basedOn??'unavailable'),list(plan.tasks,x=>x.id+' '+x.name+'; '+x.status+'; '+x.proof),plan.actions].join('\n\n')+suggestion(p.modelDrafts?.planning)]
  ];
  let changed=false;

@@ -1,3 +1,4 @@
+import {compareClaims} from './evidence-claims.mjs';
 import {MODEL_TASKS,stageDraftMarkdown} from './stage-model.mjs';
 import {goodUrl} from './engine.mjs';
 const cut=(v,n=2400)=>typeof v==='string'?v.trim().slice(0,n):'';
@@ -47,13 +48,27 @@ export function collectRequirements(s,r,c){
    images.push({title:clip(rec.title,220),source:ref,url:goodUrl(rec.url)||null,thumb:rec.thumb??null,sourceId:rec.id,caption:clip(rec.use,320)||'Inspect the source for context, scale and reuse terms.'});
   }
  }
+ if(c.workflowAdapter&&c.workflowInputs&&typeof c.workflowInputs==='object'&&c.workflowAdapter!=='mechanical'){
+  for(const [name,value] of Object.entries(c.workflowInputs).slice(0,18)){
+   if(String(value).trim()==='')continue;
+   const unit=/C$/.test(name)?'°C':/Mm$/.test(name)?'mm':/Ohm$/.test(name)?'Ω':/Hz$/.test(name)?'Hz':/Nf$/.test(name)?'nF':/KgH$/.test(name)?'kg/h':/m2K$/i.test(name)?'W/(m²·K)':/WmK$/.test(name)?'W/(m·K)':/M2$/.test(name)?'m²':/W$/.test(name)?'W':/Pct$/.test(name)?'%':/V$/.test(name)?'V':'';
+   addBrief(name.replace(/([A-Z])/g,' $1').trim()+': '+value+(unit?' '+unit:'')+'.','Controlled profile input','Check the exact units and screen before deriving the selected discipline package.');
+  }
+ }
  const prior=(s.studio?.requirements??[]),superseded=new Set(prior.map(x=>x.supersedes).filter(Boolean));
  for(const p of prior.filter(x=>!superseded.has(x.id)).slice(0,16)){
   const tag=linkByRecord.get(p.id)||addSource({id:p.id,title:p.title,url:goodUrl(p.source),use:p.source});
   const key=reqKey(p.title)||reqKey(p.body),override=briefKeys.get(key);
   push(p.body,{authority:'research',source:tag,sourceRecordId:p.id,label:p.title,check:'Confirm applicability and verification with the source or its reviewer.',status:override?'brief takes priority over '+override:'candidate from the workspace register'});
  }
+ const conflicts=compareClaims(s,r.brief);
  for(const rec of (r.records??[]).slice(0,60)){
+  if(rec.claim){
+   const cl=rec.claim, over=briefKeys.get(reqKey(cl.number?.parameter??cl.title)), contradiction=conflicts.some(x=>x.a===cl.id||x.b===cl.id);
+   push(rec.use,{authority:'research',source:linkByRecord.get(rec.id)||'METHOD',sourceRecordId:rec.id,label:cl.title,check:'Verify source locator, conditions, method and applicability.',
+    status:over?'brief takes priority over '+over:contradiction?'conflicting evidence; reconcile before use':'reviewable '+cl.kind+' candidate; not adopted'});
+   continue;
+  }
   if(Array.isArray(rec.measurements)&&rec.provider==='Crossref'){
    for(const m of rec.measurements.slice(0,3)){
     const k=reqKey(m),over=briefKeys.get(k);
@@ -68,7 +83,7 @@ export function collectRequirements(s,r,c){
    push(x,{authority:'research',source:linkByRecord.get(rec.id)||'METHOD',sourceRecordId:rec.id,label:'Source-derived candidate',check:'Check exact units, revision, applicability and page before adoption.',status:over?'brief takes priority over '+over:'candidate; not adopted'});
   }
  }
- return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,selection:r.publicResearch??null,rule:baseline+' controls this draft run. Research candidates and conflicts never alter controlling requirements automatically.'};
+ return {id:r.id+':research',brief:r.brief,revision:r.briefRev,target:t,requirements,sources,images,conflicts,selection:r.publicResearch??null,rule:baseline+' controls this draft run. Research candidates and conflicts never alter controlling requirements automatically.'};
 }
 export function pruneObjectives(h,{hasTemplate=false}={}){
  const mandatory=h.requirements.filter(x=>x.authority==='brief');
@@ -106,7 +121,13 @@ export function planDelivery(r,c){
  const issues=(r.problem||[]).map(x=>({id:x.id,summary:x.summary,decision:x.ask}));
  const reqs=(h?.controls??[]).map(x=>x.id);
  const row=(id,name,after,status,proof,requirements=[])=>({id,name,after,status,owner,proof,requirements});
- const tasks=[
+ const mode=r.workflowOnly;
+ const tasks=mode?[
+  row('P01','Review the charter, decision owner and acceptance criteria',[],'Owner review pending',h?.id??'No handoff',reqs),
+  row('P02',mode==='research'?'Verify citations and compare candidate explanations':'Confirm deliverables, dependencies and resources',['P01'],'Owner review pending',p.research?.id??'No evidence register',reqs),
+  row('P03',mode==='research'?'Pin a protocol and its decision rule before collecting data':'Review schedule logic, risks and decision triggers',['P02'],'Not started',mode==='research'?'No experimental data recorded by this run':'Durations and commitments require owner inputs',reqs),
+  row('P04',mode==='research'?'Collect authorized evidence and review against the protocol':'Authorize execution and compare outcomes to the plan',['P03'],'Not started','Human decision and independent review required',reqs)
+ ]:[
   row('P01','Baseline the approved brief and cited requirements',[],h?'Draft generated':'Needs input',h?.id??'No engineering handoff',reqs),
   row('P02','Review objectives, reference applicability, and research conflicts',['P01'],'Owner review pending',p.objectives?.id??'No objective record',reqs),
   row('P03',human?'Close geometry and evidence blockers':'Review generated drawings, stock, and interfaces',['P02'],human?'Blocked':'Owner review pending',human?issues.map(x=>x.id).join(', '):'Draft drawing package',reqs),
@@ -114,7 +135,7 @@ export function planDelivery(r,c){
   row('P05','Build prototype, inspect it, and record independent evidence',['P04'],'Not started','Test/inspection plan only; measurements not recorded'+(h?.evidenceDraft?.proposedCheck?'. Review suggested check: '+h.evidenceDraft.proposedCheck:''),reqs),
   row('P06','Review measured results and disposition the release',['P05'],'Not started','Independent acceptance required',reqs)
  ];
- return {id:r.id+':planning',basedOn:h?.id??null,stageResults:[{name:'Work breakdown and dependencies',status:'Generated',evidence:'Predecessors and requirement links assigned in P01–P06.'},{name:'Risk and decision register',status:'Generated',evidence:issues.length+' unresolved engineering blocker(s) and '+(h?.candidates??[]).length+' research candidate(s) logged.'},{name:'Execution readiness check',status:human?'Blocked':'Draft checked',evidence:human?'No approved geometry for build.':'Draft engineering package present; build and test authorization still required.'}],
+ return {id:r.id+':planning',basedOn:h?.id??null,stageResults:[{name:'Work breakdown and dependencies',status:'Generated',evidence:'Predecessors and requirement links assigned in P01–P06.'},{name:'Risk and decision register',status:'Generated',evidence:issues.length+' unresolved engineering blocker(s) and '+(h?.candidates??[]).length+' research candidate(s) logged.'},{name:'Execution readiness check',status:mode&&!issues.length?'Draft checked':human?'Blocked':'Draft checked',evidence:mode?'Workflow draft only; no experiment or execution authorized by the app.':human?'No approved geometry for build.':'Draft engineering package present; build and test authorization still required.'}],
   modelAdvice:Object.entries(p.modelDrafts??{}).filter(([key,v])=>Object.hasOwn(MODEL_TASKS,key)&&v?.status==='draft').map(([stage,v])=>({stage,proposedCheck:v.nextCheck,citations:v.citations})),
   tasks,issues,sequence:tasks.map(x=>x.id),schedule:'Dependencies only. Dates and durations are not assumed.',actions:'No people were assigned externally, purchases made, physical tests performed, or releases authorized.'};
 }

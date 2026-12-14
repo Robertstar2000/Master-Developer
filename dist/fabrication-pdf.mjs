@@ -1,0 +1,45 @@
+import {geometry} from './drawings.mjs';
+const ascii=(s,n=100)=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x20-\x7e]/g,'?').slice(0,n);
+const escape=s=>ascii(s,120).replace(/[\\()]/g,'\\$&');
+const num=x=>Number(x.toFixed(3));
+export function fabricationPDF(d){
+ const {w,h,t,tol,web,holes}=geometry(d.part);
+ const a=['0.13 0.18 0.22 RG 0.13 0.18 0.22 rg 0.9 w'];
+ const line=(x,y,u,v)=>a.push(`${num(x)} ${num(y)} m ${num(u)} ${num(v)} l S`);
+ const rect=(x,y,W,H)=>a.push(`${num(x)} ${num(y)} ${num(W)} ${num(H)} re S`);
+ const text=(x,y,s,size=11)=>a.push(`BT /F1 ${size} Tf 1 0 0 1 ${num(x)} ${num(y)} Tm (${escape(s)}) Tj ET`);
+ const circle=(x,y,r)=>{
+  const q=.5522847498*r;
+  const p=(...f)=>f.map(num).join(' ');
+  a.push(p(x+r,y)+' m',p(x+r,y+q,x+q,y+r,x,y+r)+' c',p(x-q,y+r,x-r,y+q,x-r,y)+' c',p(x-r,y-q,x-q,y-r,x,y-r)+' c',p(x+q,y-r,x+r,y-q,x+r,y)+' c S');
+ };
+ const scale=Math.min(380/(w+h+10),119/(h+t+8)),X=67,Y=384,W=w*scale,H=h*scale,T=t*scale,R=X+W+36;
+ rect(24,24,794,547);
+ text(41,546,'THREE-VIEW ENGINEERING DRAWING',16);
+ text(41,526,'THIRD ANGLE  |  ALL DIMENSIONS IN mm  |  DO NOT SCALE');
+ text(549,543,'DRAFT - NOT RELEASED',15);
+ text(549,523,'Revision '+d.rev+' | '+String(d.at??'').slice(0,10));
+ rect(X,Y,W,H);rect(X,Y-38-T,W,T);rect(R,Y-38-T,H,T);
+ text(X,Y+H+10,'TOP',9);text(X,Y-32,'FRONT',9);text(R,Y-32,'RIGHT',9);
+ line(X,Y-47-T,X+W,Y-47-T);text(X,Y-60-T,'WIDTH '+w,9);
+ line(X+W+8,Y,X+W+8,Y+H);line(X+W+4,Y,X+W+13,Y);line(X+W+4,Y+H,X+W+13,Y+H);text(X+W+16,Y+H/2,'DEPTH '+h,9);
+ text(R,Y-60-T,'THICKNESS '+t,9);
+ holes.forEach((v,i)=>{let x=X+v.x*scale,y=Y+v.y*scale,r=v.d*scale/2;circle(x,y,r);text(x+r+2,y+r,'H'+(i+1),8);a.push('[2 2] 0 d');for(const k of [-1,1]){let f=X+(v.x+k*v.d/2)*scale,s=R+(v.y+k*v.d/2)*scale;line(f,Y-38-T,f,Y-38);line(s,Y-38-T,s,Y-38);}a.push('[] 0 d');});
+ text(540,488,'THROUGH HOLES | X / Y / DIAMETER',11);
+ text(540,469,'Datum: lower-left corner of top view.',10);
+ if(!holes.length)text(540,450,'No through holes.',10);
+ holes.forEach((v,i)=>text(540,450-i*17,`H${i+1}     X ${v.x}    Y ${v.y}    DIA ${v.d}`,10));
+ line(40,191,506,191);
+ text(41,174,'ACCEPTANCE NOTES',11);
+ text(41,156,`General linear tolerance +/- ${tol} mm. Minimum web ${web} mm.`,10);
+ text(41,137,'Confirm material, manufacturing process, mating fit and inspection method.',10);
+ text(41,120,'Digitally screened geometry only. Physical verification and release are pending.',10);
+ line(40,81,802,81);
+ text(41,61,'Part: '+ascii(d.partNo,48),13);text(41,41,'Material: '+ascii(d.material,80),11);
+ text(570,60,'Design Loop Studio | Sheet 1 of 1',11);
+ const stream=a.join('\n')+'\n';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${stream.length} >>\nstream\n${stream}endstream`];
+ let out='%PDF-1.4\n';const offsets=[0];
+ objects.forEach((o,i)=>{offsets.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`;});
+ const start=out.length;return out+'xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+}

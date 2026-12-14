@@ -1,3 +1,4 @@
+import {fabricationPDF} from './fabrication-pdf.mjs';
 import {step} from './step-export.mjs';
 import {freeCadLinks} from './freecad-kit.mjs';
 import * as P from './studio.mjs';
@@ -30,15 +31,28 @@ function overview(s){
  '<ul class="studio-progress">'+p.checks.map(x=>'<li>'+escape(x.stage)+': '+escape(x.status)+'</li>').join('')+'</ul>')+
  card('Find project evidence',form('find',field('query','Search records or attached text','e.g. mounting tolerance') ,'Find evidence')+'<div id="studio-results"></div><p class="tiny">Reads saved workspace data only. Search includes text attachments, not the contents of PDFs or images.</p>')+card('Project delivery archive',btn('Download review ZIP','release-zip')+'<p class="tiny">Includes workspace JSON, graph, evidence, drawings and design documents. Anyone with the unencrypted file can read it.</p>');
 }
+function importedCad(s){
+ const inputs=[['step','STEP model','.step,.stp'],['stl','Binary STL','.stl'],['drawing','Dimensioned PDF','.pdf']].map(([n,t,a])=>'<label>'+t+'<input type="file" name="'+n+'" required accept="'+a+'"></label>').join('');
+ const activeBrief=current(s,'brief')?.id;
+ return card('Bring your own CAD','<p>Pin a STEP model, binary STL and dimensioned PDF from the same external design revision. Files stay in this browser. Automatically inspect the mesh envelope and edge pairing, not STEP-to-PDF geometry or printability.</p>'+
+ list(s.cadPackets||[],x=>{
+  const mesh=x.artifacts.find(a=>a.kind==='stl').receipt, step=x.artifacts.find(a=>a.kind==='step').receipt, old=x.brief!==activeBrief||(s.cadPackets||[]).some(q=>q.supersedes===x.id);
+  return item(x.title+' · r'+x.rev,'Imported draft · '+(old?'Earlier baseline or superseded revision':'Current brief')+' · '+x.at.slice(0,10),
+   '<p>'+escape('STL '+mesh.dimensions.join(' × ')+' mm (declared) · '+(x.agrees?'matches entered envelope':'envelope mismatch')+' · '+mesh.components+' connected component(s) · '+(mesh.closedEdges?'no unpaired edges, orientation errors or degenerate facets detected':'mesh edge or facet faults detected')+'.')+'</p>'+
+   '<p class="tiny">'+escape((step.millimetreDeclaration?'A millimetre definition was found in STEP.':'STEP unit definition not confirmed.')+' STEP solid and PDF dimensions require separate inspection. No independent release is recorded.')+'</p>'+btn('Download imported draft ZIP','imported-zip',x.id));},'No external CAD packets pinned.')+
+ (activeBrief?disclosure('Pin an external CAD packet to the saved brief',form('cad-packet',row(field('label','Part identifier'),field('revision','Source revision'))+
+  field('expected','Expected X, Y, Z size in millimetres','88, 42, 4')+inputs+
+  '<label class="check"><input type="checkbox" name="units" value="mm" required> The STL coordinates are intended to be millimetres.</label><p class="tiny">Up to 1.6 MB per file, binary STL up to 30,000 facets; older revisions are retained. Keep the workspace export private.</p>','Check and pin imported CAD')):'<p>Save a brief first to establish the source revision.</p>'));
+}
 function engineering(s,selection){
  const mr=P.matrix(s);
  const req=card('Requirements & verification',list(mr,({r,v,status})=>item(r.title,r.priority+' · r'+r.rev+' · '+status+' · '+r.source,'<p>'+escape(r.body)+'</p>'+(v?'<p class="tiny">'+escape(v.reviewer+' · '+v.source+' · '+v.body)+'</p>':'')),'No requirements entered.')+
  disclosure('Add or revise a requirement',form('requirement',edit(s,'requirements')+title()+body('Measurable acceptance rule')+source()+opt('priority','Priority',[['must','Must'],['should','Should']]),'Save requirement'))+
  (mr.length?disclosure('Record a verification result',form('verification',selector(s,'requirements','requirement','Requirement')+row(opt('method','Method',['test','analysis','inspection','demonstration'].map(x=>[x,x])),opt('result','Result',[['planned','Planned'],['pass','Pass'],['fail','Fail']]))+field('reviewer','Reviewer','Required for pass or fail','text',false)+field('source','Evidence reference','Required for pass or fail','text',false)+body('Method or observed result'),'Save verification record')):''));
  const dr=P.latest(s,'drawings'), design=P.latest(s,'packages');
- return card('FreeCAD drawing template',freeCadLinks+btn('Download FreeCAD kit','freecad-kit'))+req+card('Engineering drawings','<p class="muted">Create a parametric rectangular plate with through holes. All exports are draft and use the same millimetre geometry. Review loads, manufacturing and tolerances independently.</p>'+
+ return card('FreeCAD drawing template',freeCadLinks+btn('Download FreeCAD kit','freecad-kit'))+req+importedCad(s)+card('Engineering drawings','<p class="muted">Create a parametric rectangular plate with through holes. All exports are draft and use the same millimetre geometry. Review loads, manufacturing and tolerances independently.</p>'+
  list(dr,x=>item(x.partNo+' · '+x.title,'Revision '+x.rev+' · '+[x.part.w,x.part.h,x.part.t].join(' × ')+' mm · '+x.material,
-  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('STEP solid','cad-step',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+btn('FreeCAD kit with this part','freecad-row',x.id)+'</div>'),'No drawings saved.')+
+  '<div class="actions">'+btn('Preview','cad-preview',x.id)+btn('Drawing PDF','cad-pdf',x.id)+btn('Drawing SVG','cad-svg',x.id)+btn('CAD DXF','cad-dxf',x.id)+btn('Model STL','cad-stl',x.id)+btn('STEP solid','cad-step',x.id)+btn('Drawing parameters JSON','cad-json',x.id)+btn('FreeCAD kit with this part','freecad-row',x.id)+'</div>'),'No drawings saved.')+
  (selection?'<div id="studio-cad-preview" class="drawing-preview"><img alt="Dimensioned three-view engineering drawing" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(D.svg(selection))+'"></div>':'')+
  disclosure('Create or revise a plate drawing',form('drawing',edit(s,'drawings')+row(field('partNo','Part number','PLATE-001'),title('Drawing title'))+field('material','Material','e.g. 6061-T6 aluminum')+
  row(field('w','Width (mm)','100','number'),field('h','Depth (mm)','60','number'))+row(field('t','Thickness (mm)','6','number'),field('tol','General tolerance ±mm','0.2','number'))+field('web','Minimum edge and hole web (mm)','3','number')+
@@ -51,8 +65,8 @@ function engineering(s,selection){
  disclosure('Log or revise a decision',form('decision',edit(s,'decisions')+title()+opt('status','Status',[['proposed','Proposed'],['decided','Decided']])+body('Decision and rationale')+source(),'Save decision')));
 }
 function science(s){
- return card('Protocol snapshots',list(P.latest(s,'protocols'),x=>item(x.title,'r'+x.rev+' · '+x.metric+' · '+x.criterion,'<p>'+escape(x.hypothesis)+'</p>'),'No protocol recorded.')+
- disclosure('Record a hypothesis and protocol',form('protocol',edit(s,'protocols')+title()+text('hypothesis','Hypothesis')+body('Method, controls and stop rule')+field('metric','Outcome metric and units')+field('criterion','Decision threshold'),'Pin protocol snapshot')))+
+ return card('Protocol snapshots',list(P.latest(s,'protocols'),x=>item(x.title,'r'+x.rev+' · '+(x.mode||'method not classified')+' · '+x.metric+' · '+x.criterion+(x.blocker?' · Linked to an engineering blocker':'')+(x.baseline&&x.baseline!==current(s,'brief')?.id?' · Earlier brief; recheck applicability':''),'<p>'+escape(x.hypothesis)+'</p>'),'No protocol recorded.')+
+ disclosure('Record a hypothesis and protocol',form('protocol',edit(s,'protocols')+title()+opt('mode','Evidence to collect',[['desk','Desk research or analysis'],['simulation','Numerical simulation'],['bench','Physical bench test'],['field','Field observation']])+opt('blocker','Engineering blocker this addresses',[['','None / standalone research'],...(s.blockers||[]).map(x=>[x.id,x.title])])+text('hypothesis','Falsifiable hypothesis')+text('body','Method, comparator, repeats and stop rule','Describe the control or baseline, what stays fixed, data and checks, and when to stop.')+field('metric','Outcome metric and units')+field('criterion','Decision threshold'),'Pin protocol snapshot')))+
  card('Data & reproducibility',list(P.rows(s,'datasets'),x=>item(x.title,'Column '+x.column+' · protocol '+P.findRow(s,'protocols',x.protocol).title,
   '<p>'+escape(Object.entries(x.statistics).map(([k,v])=>k+': '+(v===null?'not available':val(v))).join(' · '))+'</p>'+btn('Download data and analysis','data-json',x.id)),'No datasets analyzed.')+(P.latest(s,'protocols').length?
  disclosure('Analyze a CSV column',form('dataset',title()+selector(s,'protocols','protocol','Protocol snapshot')+field('column','Exact column header')+text('csv','Paste CSV with headers','temperature,measurement\n20,9.6\n21,10.1')+body('Data source and collection notes'),'Summarize and save')):'<p>Record a protocol first.</p>')+
@@ -94,9 +108,9 @@ export function studioSubmit(s,k,v){
 export function studioDownload(s,k,id){
  const ext=k.slice(4), slug=(x,f)=>x.replace(/[^a-z0-9_-]/gi,'-').slice(0,64)||f;
  if(k.startsWith('cad-')){
-  const x=P.findRow(s,'drawings',id), generator={svg:D.svg,dxf:D.dxf,stl:D.stl,step,json:r=>JSON.stringify({format:'DesignLoopDrawing/1',drawing:r},null,2)}[ext];
+  const x=P.findRow(s,'drawings',id), generator={pdf:fabricationPDF,svg:D.svg,dxf:D.dxf,stl:D.stl,step,json:r=>JSON.stringify({format:'DesignLoopDrawing/1',drawing:r},null,2)}[ext];
   if(!generator)return null;
-  return {name:slug(x.partNo,'drawing')+'-r'+x.rev+'.'+ext,data:generator(x),mime:{svg:'image/svg+xml',dxf:'application/dxf',stl:'model/stl',step:'application/step',json:'application/json'}[ext]};
+  return {name:slug(x.partNo,'drawing')+'-r'+x.rev+'.'+ext,data:generator(x),mime:{pdf:'application/pdf',svg:'image/svg+xml',dxf:'application/dxf',stl:'model/stl',step:'application/step',json:'application/json'}[ext]};
  }
  if(k==='release-zip')return {name:'Design-Loop-Review.zip',data:X.reviewPack(s),mime:'application/zip'};
  if(k==='manuscript-md')return {name:'Research-Notebook-Draft.md',data:X.manuscript(s),mime:'text/markdown'};

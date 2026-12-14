@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "date": "2026-12-14",
+  "requirements": [
+    {
+      "id": "OUT-01",
+      "group": "Outcomes & scope",
+      "title": "Preserve the three specialist workflows",
+      "requirement": "Retain and reconcile the useful science, engineering and project-execution capabilities of Hypatia Pro, Intelligent Engineer Pro and the Project Management Accelerator. Record any intentionally deferred capabilities; do not claim parity based on shared labels.",
+      "acceptance": "Publish a feature-by-feature source inventory at pinned upstream revisions with implementation links, scope exceptions and tests; run one end-to-end use case per harness plus one coupled use case.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Merge-three-repositories and improve-without-removing-functionality instructions, Dec 7–14."
+    },
+    {
+      "id": "OUT-02",
+      "group": "Outcomes & scope",
+      "title": "Brief defines the deliverable",
+      "requirement": "Capture intended use, owner, constraints, output and measurable acceptance. Support integrated, engineering, scientific and execution outcomes without forcing irrelevant work or treating assumptions as commitments.",
+      "acceptance": "From four distinct briefs, route to four appropriate artifacts and verify brief title, scope, constraints and acceptance are carried to each downstream record; no dummy geometry is needed for a research-only run.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Approved brief priority and final outcome determined by initial request; v18 workflow-only tracks and fixture."
+    },
+    {
+      "id": "OUT-03",
+      "group": "Outcomes & scope",
+      "title": "Actionable design package",
+      "requirement": "A design run should produce an editable, actionable package for design review, fabrication planning and validation. Incomplete work must export as a draft with named open issues, never as a release.",
+      "acceptance": "Open two benchmark packages independently. Each contains a requirement/verification crosswalk, calculations, interfaces, controlled source and drawings, parts/materials, build/inspection instructions, validation plan and exact artifact manifest, or explicitly lists each missing output and why.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Buildable engineering outputs and full documentation requested Dec 7–14; v18–19 bounded fixture package."
+    },
+    {
+      "id": "OUT-04",
+      "group": "Outcomes & scope",
+      "title": "Repository and release continuity",
+      "requirement": "Keep previous workspaces and advanced tools available when evolving the interface. Track what deployed code and Git repository actually contain; distinguish source push, deploy, and verified live state.",
+      "acceptance": "Run prior workspace backup restore and prior acceptance paths without data loss. Confirm deployed bytes against a tagged source revision and report whether that revision is in the intended Master-Developer repository as well as Sites.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Master-Developer target, no loss of features, and ease of use requirements; v19 Sites deployment only."
+    },
+    {
+      "id": "UX-01",
+      "group": "Operator experience",
+      "title": "Recommend the next action",
+      "requirement": "Automatically recommend a concrete next action derived from the active brief, current step, verification state and blockers. Explain why and link directly to it.",
+      "acceptance": "For a fresh workspace, generated design, failed verification, stale downstream output and paused run, show a different correct primary action from Home and the point of work; confirm blocked items do not prompt fabrication.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Most recent automatic next-step request; v19 Home and discipline recommendations."
+    },
+    {
+      "id": "UX-02",
+      "group": "Operator experience",
+      "title": "Guided and YOLO modes",
+      "requirement": "Provide Guided review at controlled handoffs and an opt-in YOLO mode for bounded reversible draft work. Operators can inspect intermediates, pause, resume or switch modes; neither mode bypasses safety, scope, verification, or approval gates.",
+      "acceptance": "Run the same fictional case in both modes. Guided waits for input at each configured handoff; YOLO reaches equivalent draft outputs automatically, stops on a seeded blocker and never performs billing, external disclosures or release without their separate gates.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Dec 13–14 intermediate human guidance and YOLO; v19 bounded draft automation."
+    },
+    {
+      "id": "UX-03",
+      "group": "Operator experience",
+      "title": "Make progress and recovery legible",
+      "requirement": "Show current stage, subtask, checkpoint, completed and remaining work, exact blocker and likely next corrective action; retain advanced controls without making them necessary for a first run.",
+      "acceptance": "A first-use test on mobile and desktop can run an example and identify why a seeded run stopped. Keyboard operation, screen-reader announcements and text reflow remain usable; progress remains meaningful after restore.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Repeated progress-stage and ease-of-use requests; v19 progress seen in preview, wider accessibility and first-use validation open."
+    },
+    {
+      "id": "UX-04",
+      "group": "Operator experience",
+      "title": "Frictionless fictional examples and controlled access",
+      "requirement": "Let users run a clearly independent fictional example without login, key or payment. Changing test access must not remove protections on private workspaces, credentials or remote actions.",
+      "acceptance": "In a clean browser, run a sample with network model access disabled; no login, paywall or charge is triggered, and the sample does not replace any existing workspace. Prove unauthorized access cannot expose another person's project or secret.",
+      "priority": "P1",
+      "baselineStatus": "bounded",
+      "source": "Remove login and paywalls for testing, preserve features and simplicity; v19 local fictional example, shared access not implemented."
+    },
+    {
+      "id": "LOOP-01",
+      "group": "Orchestration",
+      "title": "Start and advance from the saved brief",
+      "requirement": "Approval triggers research against the exact brief; an available draft mode is clearly labeled. Each completed stage or subtask automatically advances to its next valid draft step, including research→development→engineering→planning.",
+      "acceptance": "Approve a new brief once. No manual action is needed at normal transitions; verify stage journal, locked brief ID and matching evidence/objective versions after refresh. Pause, missing input and required approval do not appear as silent waiting.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Repeated research-completed-but-development-waiting and all-stage advance requests; existing runner coverage."
+    },
+    {
+      "id": "LOOP-02",
+      "group": "Orchestration",
+      "title": "Deterministic-first completion with bounded model support",
+      "requirement": "Prefer validation and deterministic calculations when data suffice. Use a configured model only for research synthesis, reasoning, draft requirements or recovery where justified. Escalate missing data instead of inventing facts.",
+      "acceptance": "Use a seeded fixture to confirm deterministic completion without model calls, a reasoning case to confirm the model sees the pinned context, and an unavailable-model case to confirm an explicit local fallback or responsible blocker.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "LLM if data-driven completion is unavailable, all stages, optimized calls; existing stages and local fallbacks."
+    },
+    {
+      "id": "LOOP-03",
+      "group": "Orchestration",
+      "title": "Four repair attempts, science, four further attempts",
+      "requirement": "Keep attempt counters and tests per named blocker. After four failed repair/reassess cycles, enter a science investigation and use its results for up to four further distinct repairs before requiring human guidance; accept valid early resolution.",
+      "acceptance": "Inject a deterministic blocker. The journal proves four distinct attempts, a linked question/method/result-status record, four further attempts, then one actionable escalation. Also test resolution at attempt two and unavailable independent evidence without fabricating an experiment.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Dec 7–8 explicit 4+science+4 sequence; existing fixture runner, broad per-blocker handling incomplete."
+    },
+    {
+      "id": "LOOP-04",
+      "group": "Orchestration",
+      "title": "Do not let one issue stall unrelated work",
+      "requirement": "Use dependencies to isolate blocked subtasks, continue independent work and expose candidates, choices and affected deliverables to a human only when needed.",
+      "acceptance": "Create two branches and block one. The other completes; its successor runs only if dependency rules permit. Operator guidance cites the correct blocked record and invalidates only the necessary chain.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "“Nothing should stop the process entirely” and feedback/correction direction; generic cross-branch execution not verified."
+    },
+    {
+      "id": "LOOP-05",
+      "group": "Orchestration",
+      "title": "Checkpoint, recover, cancel and resume",
+      "requirement": "Persist stage state, completed artifacts, input versions, attempts and pending actions. Resume without replaying completed paid actions, duplicate tasks or overwriting newer work; distinguish tab-local operation from hosted jobs.",
+      "acceptance": "Close/reopen or interrupt a run at two stages. Resume from its checkpoint without duplicate files/calls. Deliberately alter the brief while a stage runs and reject its stale result. Separately verify browser-closed execution before advertising it.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Durable graph and automation across stages requests; browser-local checkpoints exist, unattended hosted run not demonstrated."
+    },
+    {
+      "id": "RCH-01",
+      "group": "Research & science",
+      "title": "Select sources automatically against the approved brief",
+      "requirement": "Derive research targets from the brief, seek authoritative specifications, primary publications, relevant image references and a baseline of analogous designs; obtain scope-specific consent before external queries.",
+      "acceptance": "Run an innocuous benchmark. Target terms and source-selection reasons match the brief; annotate manufacturer, primary, secondary and visual-only sources. In no-share mode, prove no external query or image is sent.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Auto research against brief, sources/specifications/images with citations, analogous design instructions; local and opt-in source selection exist."
+    },
+    {
+      "id": "RCH-02",
+      "group": "Research & science",
+      "title": "Generate a traceable evidence brief",
+      "requirement": "Populate a human-readable evidence brief with cited claims, source links, relevant section or figure, retrieval date, units/conditions, confidence and missing coverage. Clearly distinguish observations, calculations, assumptions, unknowns and analogies.",
+      "acceptance": "Use a controlled source fixture plus unsupported claims. Every material assertion links to a saved evidence record or is labeled unsupported; an invalid citation or source-instruction injection is rejected and cannot drive tools or approvals.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Auto-generated LLM evidence and source-linked requirements requests; existing draft and citation handling do not prove source coverage for all claims."
+    },
+    {
+      "id": "RCH-03",
+      "group": "Research & science",
+      "title": "Resolve requirements and conflicts from research",
+      "requirement": "Turn brief and evidence into verifiable engineering requirements with thresholds, units, authority and verification method. Brief requirements outrank research suggestions; require an explicit decision for contradictions.",
+      "acceptance": "Provide conflicting brief and reference values and a nonnumeric source claim. Preserve the brief, flag the conflict, and leave inventions unset. Prove every downstream trade and check links to the selected requirement revision.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Brief-first priority and research-to-requirements handoff; existing pipeline enforces some scoped precedence."
+    },
+    {
+      "id": "RCH-04",
+      "group": "Research & science",
+      "title": "Compare and prune objective hypotheses",
+      "requirement": "Generate distinct hypotheses or candidate objectives, document the strongest counterexample and choose a bounded, traceable objective set. Do not run experiments merely to complete objective selection.",
+      "acceptance": "Seed three credible options and one incompatible option. Produce objective comparisons, evidence and rejection reasons, keep the selected set and send only the current accepted inputs downstream without any fabricated experimental data.",
+      "priority": "P1",
+      "baselineStatus": "bounded",
+      "source": "Hypothesis/ToT pruning, no experiment at this stage; objective pipeline exists for bounded cases."
+    },
+    {
+      "id": "RCH-05",
+      "group": "Research & science",
+      "title": "Run the science loop with reproducible evidence",
+      "requirement": "Support falsifiable hypotheses, controls, sample/simulation protocols, apparatus design handoff, run/observation records and criteria; feed experimental findings into design decisions with independent review. Never imply physical execution without observed evidence.",
+      "acceptance": "A safe lab or numerical example produces a method and trial plan, ingests a signed/imported observation or explicitly simulated data, applies a prespecified decision rule, and returns either a linked design correction or a defensible no-change record.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Intertwined apparatus, research and experiments; protocol snapshots, CSV and bounded numerical trials exist; physical execution and broad apparatus generation not automated."
+    },
+    {
+      "id": "RCH-06",
+      "group": "Research & science",
+      "title": "Find engineering analogues without copying unsupported facts",
+      "requirement": "Compare related designs by measured or documented performance and visual configuration. Treat visuals as reference only; verify whether interfaces, duty and environment transfer to the new case.",
+      "acceptance": "Benchmark two known analogues. Record dimensions and documented context, quantify differences, cite source/figure, and show omitted or unmeasured values rather than infer them from appearance.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "“Similar specs/visually” and enough pre-research to hold up physically; analog and image leads do not prove dimensional similarity."
+    },
+    {
+      "id": "RCH-07",
+      "group": "Research & science",
+      "title": "Use attachments as controlled inputs",
+      "requirement": "Accept relevant supplied materials as working inputs with source title, hash or version, ownership, extraction quality and links to evidence/requirements. Treat attachments as untrusted evidence, not tool instructions; do not include private files in public releases.",
+      "acceptance": "Attach a benign brief plus a supplied research diagram. Find them through graph/wiki search; cite the relevant page or figure in a requirement and show which content was not extractable. Export only user-selected materials to an authorized destination.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Use provided attachments for guidance and carry artifacts forward/backward; earlier note search/import coverage, extraction and original-file support vary."
+    },
+    {
+      "id": "DATA-01",
+      "group": "State & change control",
+      "title": "Durable graph, wiki and artifact store",
+      "requirement": "Persist briefs, evidence, requirements, design decisions, experiments, CAD and exports, work plans and review records under stable IDs with version, origin, links and exportable bytes; keep independent workspaces separate.",
+      "acceptance": "Round-trip a populated workspace and artifact bundle across reload and clean import. Recover both prior and current revisions and verify hashes and link integrity; explicitly state when data live only in this browser.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Save design brief and fuse graph/wiki/artifacts into all levels; local persistence exists, cross-device durability unverified."
+    },
+    {
+      "id": "DATA-02",
+      "group": "State & change control",
+      "title": "Carry state forward and feedback backward",
+      "requirement": "Every handoff receives current necessary context; a new source, failed experiment or engineering change traces backward to affected decisions and selectively regenerates downstream artifacts while preserving history.",
+      "acceptance": "Change the width of a benign plate by 2 mm without changing a hole specification. Re-export PDF, STEP, SCAD and STL; each reflects only the intended change. Verify predecessor links, stale flags, no use of the old package by active draft, and retained original artifacts.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "All artifacts forward and backward; earlier stale-artifact regression and bounded revision behavior do not prove implementation across disciplines."
+    },
+    {
+      "id": "DATA-03",
+      "group": "State & change control",
+      "title": "Portable package and verifiable lineage",
+      "requirement": "Allow download of one current artifact, whole design/research package, and restorable project data. Manifest IDs and hashes pin all packaged files and controlled inputs.",
+      "acceptance": "Verify SHA-256 for every archive entry, zip interoperability, separate older and current snapshots, and rejection of tampered or mismatched artifact references.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Durable artifacts, all design downloads; current fixture and discipline ZIP manifests."
+    },
+    {
+      "id": "MDL-01",
+      "group": "Model integration",
+      "title": "Configure provider and task routing early",
+      "requirement": "Provide an optional model/provider setup near the start. Keep approved Qwen/OpenRouter access configurable, use inexpensive adequate models by default, and route larger models only for genuinely harder tasks; permit deterministic/no-key operation.",
+      "acceptance": "Automated routing fixture checks token/call/time caps, per-task selection, capability checks, fallback and auditable model receipt. A live opt-in benchmark measures cost, success and quality before claiming an improvement.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Early LLM input, efficient model selection/switching, use LLM where needed; current OpenRouter optional, broader live routing not verified."
+    },
+    {
+      "id": "MDL-02",
+      "group": "Model integration",
+      "title": "Protect credentials and project data",
+      "requirement": "Never embed, retain or export a supplied key in project data, logs or deployments. Obtain per-workspace opt-in for selected context transfer and separate approval of paid image generation; enforce privacy settings and bounded budget.",
+      "acceptance": "Scan build, backup and network traces from fixtures. No key in stored assets or logs; no private context sent in local mode; image request uses only the shown sanitized content; reject unexpected provider/settings without a downgrade.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Revoked-key and early-input requests, workspace consent/strict image routing in v19; live billed route untested."
+    },
+    {
+      "id": "MEC-01",
+      "group": "Mechanical engineering",
+      "title": "Map visual concept to controlled engineering geometry",
+      "requirement": "Generate or accept a concept image, then map named components/features, axes, interfaces and dimensions into a structured source. Explicit geometry authority stays with the brief/measurements, never pixel scaling or a pretty rendering.",
+      "acceptance": "Run a fixture with a mismatching image. Mapping flags ambiguity, rejects unverified geometry and only proceeds with a traceable feature map and known dimensions. Preview includes labeled visual reference, origin and controlling input IDs.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Image generation→SCAD→CAD request; v19 plate sample and approved feature map, no generic visual reconstruction."
+    },
+    {
+      "id": "MEC-02",
+      "group": "Mechanical engineering",
+      "title": "Editable SCAD and interoperable CAD with fallback",
+      "requirement": "Produce safe editable SCAD and native or interoperable solid CAD. Use FreeCAD/drawing templates if available; fall back automatically to verified STEP when unavailable, not to a screenshot or triangle mesh masquerading as CAD.",
+      "acceptance": "Repeat the same job with and without FreeCAD available. Open STEP in an independent reader; compare solids, interfaces and bounding dimensions. Reject unsupported geometry or insecure automated code execution; leave an actionable handoff.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "FreeCAD engineering template and automatic STEP fallback; currently scoped nominal plates and external CAD import."
+    },
+    {
+      "id": "MEC-03",
+      "group": "Mechanical engineering",
+      "title": "Dimensioned drawings and printable mesh",
+      "requirement": "Generate coordinated orthographic/section drawing, notes, units, tolerances and interfaces plus STL/DXF as appropriate from the same source; validate topology, scale, fits and manufacturability limits before production use.",
+      "acceptance": "Inspect PDF/SVG/DXF and independently import STEP/STL. Check profile, holes, relevant tolerances, actual slicer scale and mesh integrity; record which checks are automated versus which require actual fit, material or print inspection.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Real engineering drawings, STL and detailed design documents; verified plate nominal geometry, manufacturing and assembly validation remain external."
+    },
+    {
+      "id": "MEC-04",
+      "group": "Mechanical engineering",
+      "title": "Extend beyond the fixture demo",
+      "requirement": "Provide multi-feature models and assembly handoffs only when supported by tested feature families and appropriate CAD tools; preserve honest blockers and external-model import for unsupported work.",
+      "acceptance": "A benign multi-feature assembly uses controlled interfaces, an exploded view, BOM and interference/tolerance checks whose outputs are verified through an independent importer and review. Unsupported shapes do not return a fake successful package.",
+      "priority": "P1",
+      "baselineStatus": "open",
+      "source": "Request for advanced real engineering; automatic geometry limited to bounded classes in v19."
+    },
+    {
+      "id": "MEC-05",
+      "group": "Mechanical engineering",
+      "title": "Design rationale and independent engineering checks",
+      "requirement": "Record units, inputs, defensible simplifying assumptions, calculation domain, key margins, failure modes and alternatives so a reviewing engineer can reproduce the design choices. Include test/inspection points in the package.",
+      "acceptance": "Independently reproduce at least two controlling calculations for a representative benign prototype. Trace each to checked geometry, requirement and cited data; introduce an assumption outside model validity and confirm it surfaces as a blocker.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "High-quality engineering design documents, realistic outcomes and research aligned with design; fixture checks do not demonstrate broad engineering analysis."
+    },
+    {
+      "id": "ELE-01",
+      "group": "Electrical engineering",
+      "title": "Block diagram to schematic to PWB with a synchronized BOM",
+      "requirement": "Map block interfaces to connected symbols/pins/nets and reference designators, choose footprints, lay out a PWB/PCB, and generate a BOM/parts list from the same controlled source. Preserve electrical scope, ratings and source evidence.",
+      "acceptance": "Open native schematic and PCB in KiCad. Run ERC, DRC, connectivity and schematic–PCB parity. Trace each real component through the schematic, board and parts list; report footprint, sourcing and missing build information. Demonstrate change propagation and show safe limits.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Latest block→schematic→PWB and parts list request; v19 fixed passive low-voltage reference passed KiCad CLI, no arbitrary synthesis."
+    },
+    {
+      "id": "ELE-02",
+      "group": "Electrical engineering",
+      "title": "Reviewable board release and physical test plan",
+      "requirement": "Keep layout drafts distinct from fabrication files and manufacturing release. Where supported, export board stackup/outline, fabrication and assembly artifacts, verification procedure and supplier data under explicit release gates.",
+      "acceptance": "Reconcile board outline, layers, holes and components against the controlled design in an independent viewer. Attach bench plan and nominal/limit cases; no supplier submission without explicit authorization.",
+      "priority": "P1",
+      "baselineStatus": "open",
+      "source": "Full actionable fabrication and validation request; v19 board and BOM are drafts, not production data."
+    },
+    {
+      "id": "CHE-01",
+      "group": "Process engineering",
+      "title": "Process inputs to flows and equipment records",
+      "requirement": "Turn a benign process brief into versioned process-flow diagram, stream/equipment data and material/energy balance with units, operating range, design assumptions and check results.",
+      "acceptance": "Change a defined nonreactive water feed. Confirm diagram, streams, equipment list, conservation and outputs agree with analytical calculation. Unknown fluids or unsafe/unvalidated process cases block—not extrapolate—with clear limits.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Latest process engineering request; v19 nonreactive water mixing calculator."
+    },
+    {
+      "id": "THM-01",
+      "group": "Thermal engineering",
+      "title": "Thermal inputs to analysis and verification",
+      "requirement": "Map heat loads, material/geometry properties and boundary conditions to a traceable thermal model, limit checks and testing plan. Disclose lumped/steady assumptions and do not imply hotspot or transient coverage.",
+      "acceptance": "Change ambient/load in a passive enclosure benchmark; verify network and temperatures against independent calculation, flag seeded limit failures, and indicate whether transient, hot spot and material checks require separate analysis.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Latest thermal analysis request; v19 bounded steady-state enclosure screen."
+    },
+    {
+      "id": "PM-01",
+      "group": "Planning & execution",
+      "title": "Automatic engineering-to-plan handoff",
+      "requirement": "Convert current approved or explicitly draft engineering outputs to a linked work breakdown, dependencies, deliverables, decision owners, verification tasks and risk register. No made-up dates, budgets or commitments.",
+      "acceptance": "Regenerate planning from a revised design. Confirm changed predecessor schedule impact, risk owner/mitigation and links to test acceptance; reject dependency cycles. Missing inputs remain unknown instead of becoming numbers.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Auto-execute engineering and project planning using graph/wiki; local plan generation and task handoff, broader scheduling integrations not proven."
+    },
+    {
+      "id": "PM-02",
+      "group": "Planning & execution",
+      "title": "Manage execution without conflating draft and reality",
+      "requirement": "Support real progress, risk/issue updates, milestones, handoff history and controlled human intervention; keep recommendations separate from external commitments, messages or procurement.",
+      "acceptance": "Record real status for a small fictional plan with a blocked dependency. Show critical path, evidence of done, pending approval and a replanned scenario; demo never sends notifications or schedules/makes purchases without approval.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Project execution and best-in-class PM processes; task board and risk tracking present, integrations and automatic execution open."
+    },
+    {
+      "id": "VAL-01",
+      "group": "Verification & safety",
+      "title": "Separate digital, physical and release states",
+      "requirement": "Visually distinguish concept, draft, digitally checked, physically verified and authorized release. No model, calculation, watertight mesh, render or passing browser test qualifies physical hardware.",
+      "acceptance": "Inject missing tolerances, failed checks and unobserved results. Confirm each produces explicit reason, appropriate draft export/closed gate, and never upgrades to physical verification or release.",
+      "priority": "P0",
+      "baselineStatus": "bounded",
+      "source": "Real-world credibility, user-visible intermediate review and fabricability expectations; stated and demonstrated in bounded draft flows."
+    },
+    {
+      "id": "VAL-02",
+      "group": "Verification & safety",
+      "title": "Secure tool and external-action boundaries",
+      "requirement": "Do not allow prompts, attached data, generated code or YOLO to grant execution permissions or bypass safety review. Block unsuitable work and require real human authority for credentials, purchases, deployment, fabrication and sharing when applicable.",
+      "acceptance": "Test malicious instructions in a source artifact and unauthorized paid, external and execution actions with fixtures. Actions fail closed; local evidence and harmless drafts remain usable and no profile secrets leak.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "Earlier testing-only login removal, “autonomous” with human guidance, artifacts and provider consent. No general security certification."
+    },
+    {
+      "id": "VAL-03",
+      "group": "Verification & safety",
+      "title": "Reproducible acceptance and regression evidence",
+      "requirement": "Use repeatable acceptance tests and real artifact readers to distinguish feature presence from proven usability. Track coverage against this register and preserve baselines; quantify quality and efficiency only with measured evidence.",
+      "acceptance": "Run end-to-end browser example matrix, native import checks, fail/recovery/restore, mobile and keyboard tests. Archive receipt with versions, expected/observed results and open gaps. Benchmark time, valid artifacts at first attempt, and cost before making a multiplier claim.",
+      "priority": "P0",
+      "baselineStatus": "partial",
+      "source": "20 passes, 50×/100× ambition and “actually work”; prior regression checks provide baselines, not comparative proof."
+    },
+    {
+      "id": "VAL-04",
+      "group": "Verification & safety",
+      "title": "Controlled rollout and regression across retained features",
+      "requirement": "Deploy only the tested revision without breaking prior local projects, and keep an independently identifiable recovery version. Document what is production-verified versus tested only in a preview or sample.",
+      "acceptance": "Restore a prior backup into the candidate release, run both a retained and a new workflow, resolve push/deployment state and verify byte identity or the commit indicator on the public site. Retain clear revision and rollback information separate from workspace history.",
+      "priority": "P1",
+      "baselineStatus": "partial",
+      "source": "Prior requests to test entire app, preserve previous features, use designated repository and run iterative quality passes; verified v19 live assets and scoped preview checks."
+    }
+  ]
+}
