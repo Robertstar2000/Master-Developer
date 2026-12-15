@@ -49,3 +49,5 @@ Original upstream reference commits: [Hypatia Pro](https://github.com/Robertstar
 For a keyless OpenAI model test driven by your current Dot or Codex session, see [Studio agent testing](docs/studio-agent-testing.md). Normal browser model setup still uses OpenRouter.
 
 Use the [Python + OpenSCAD drawing runner](docs/studio-python-drawings.md) to produce and independently mesh-check Studio’s fixture plate, desktop bracket, and two-piece enclosure without an LLM.
+
+Run [local Studio with Sign in with ChatGPT](docs/studio-chatgpt-oauth.md) to use GPT‑6.2 Sol for supported text steps with an eligible ChatGPT plan. This option is separate from the public site’s OpenRouter setup.

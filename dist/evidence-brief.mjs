@@ -59,13 +59,13 @@ export function sourceDraft(run,reason='OpenRouter not connected.'){
  const c=briefContext(run);if(!c)return null;
  return {status:'source-only',reason,revision:c.revision,brief:c.brief,body:compose(c,null),at:new Date().toISOString()};
 }
-export async function generateEvidenceBrief(run,infer,context={}){
+export async function generateEvidenceBrief(run,infer,context={},model=OPENROUTER_MODEL){
  const c=briefContext(run,context);if(!c)return null;
  if(!c.records.length)return sourceDraft(run,'No usable sources available for model synthesis.');
  try{
   const raw=await infer(modelPrompt(c),modelSchema(c));
   const accepted=acceptModel(c,raw);
   if(!accepted)return sourceDraft(run,'Model returned no valid cited source; retained the source-only draft.');
-  return {status:accepted.summary?'model':'model-selected',model:OPENROUTER_MODEL,primary:accepted.source,proposal:accepted.proposal||null,contextRefs:c.records.filter(x=>x.id.startsWith('W')).map(x=>({citation:x.id,recordId:x.recordId,title:x.title})),revision:c.revision,brief:c.brief,body:compose(c,accepted),at:new Date().toISOString()};
- }catch{return sourceDraft(run,'OpenRouter did not finish. The cited source draft was retained.');}
+  return {status:accepted.summary?'model':'model-selected',model,primary:accepted.source,proposal:accepted.proposal||null,contextRefs:c.records.filter(x=>x.id.startsWith('W')).map(x=>({citation:x.id,recordId:x.recordId,title:x.title})),revision:c.revision,brief:c.brief,body:compose(c,accepted),at:new Date().toISOString()};
+ }catch{return sourceDraft(run,(model===OPENROUTER_MODEL?'OpenRouter':'ChatGPT')+' did not finish. The cited source draft was retained.');}
 }

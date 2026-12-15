@@ -1,3 +1,4 @@
+import {localStudio,localOAuth,localSolDraft,LOCAL_SOL} from './studio-local-model.mjs';
 import {recipePanel,sampleBrief} from './studio-recipes.mjs';
 import {decodeMesh,meshViewData,wireMeshPreview} from './mesh-preview.mjs';
 import {tradePanel} from './studio-trades-ui.mjs';
@@ -231,8 +232,20 @@ function evidenceGraph(project,run){
  return {records,links};
 }
 let localModelStatus='', evidenceWork=null, openRouterKey='', connectedProject=null, modelAbort=null,modelProfile=null;
-function modelEnabled(){return Boolean(openRouterKey&&connectedProject===state.id);}
+const localRuntime=localStudio();
+let localConn={connected:false},localMessage='';
+function openRouterEnabled(){return !localRuntime&&Boolean(openRouterKey&&connectedProject===state.id);}
+function modelEnabled(){return localRuntime?localConn.connected:openRouterEnabled();}
+const modelLabel=()=>localRuntime?'GPT‑6.2 Sol':'Qwen';
+async function syncLocalConnection(){
+ if(localRuntime)try{localConn=await localOAuth('/api/auth/status');}catch{localConn={connected:false};localMessage='Local ChatGPT connection unavailable.';}
+}
 function modelSetup(){
+ if(localRuntime)return card('Using ChatGPT plan',localConn.connected?
+   '<p>'+S(localConn.account||'Connected account')+' · GPT‑6.2 Sol</p><p>Sol handles model-assisted text steps automatically. Image generation is unavailable through this preview.</p>'+b('Disconnect ChatGPT','local-chatgpt-off','outline'):
+   '<p>Authorize Studio once to run model-assisted text steps through GPT‑6.2 Sol. Once connected, relevant excerpts from local projects are sent to ChatGPT when runs use the model. Studio does not read existing chats.</p>'+b('Continue with ChatGPT','local-chatgpt-on')+
+   (localMessage?'<p role="status">'+S(localMessage)+'</p>':''));
+
  const actions=modelEnabled()?'<div class="actions">'+b('Disconnect OpenRouter','evidence-model-off','outline')+'</div>':
  form('openrouter-connect','<label for="openrouter-key">OpenRouter API key for this tab</label><input id="openrouter-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required><details><summary>Models and provider policy</summary>'+fld('primary','Primary model',OPENROUTER_MODEL)+fld('light','Optional lower-cost extraction model')+fld('review','Optional engineering review model')+fld('providers','Allowed provider slugs (optional, comma-separated)')+'<p class="tiny">An empty provider list still requires an eligible zero-retention endpoint.</p></details><label class="model-consent"><input name="allowContext" type="checkbox" required> Allow sending selected context from this workspace to OpenRouter and its model provider.</label><button type="submit">Connect OpenRouter</button>');
  return card('Model setup · before the design brief','<p><code>'+S(modelProfile?.primary||OPENROUTER_MODEL)+'</code> · '+(modelEnabled()?'Connected for this workspace':'Not connected')+'</p>'+actions+
@@ -241,9 +254,9 @@ function modelSetup(){
 }
 function evidenceWriter(r){
  const draft=r?.evidenceBrief;
- const status=localModelStatus||(draft?.status==='model'?'Qwen drafted this brief with citations.':draft?.status==='model-selected'?'Qwen selected the lead source; findings come from saved evidence.':draft?.reason||'After approval, the Workbench fills this brief from the sources it selected.');
+ const status=localModelStatus||(draft?.status==='model'?modelLabel()+' drafted this brief with citations.':draft?.status==='model-selected'?modelLabel()+' selected the lead source; findings come from saved evidence.':draft?.reason||'After approval, the Workbench fills this brief from the sources it selected.');
  return card('Evidence brief automation','<p id="evidence-model-status" role="status">'+S(status)+'</p>'+
- (modelEnabled()&&r?.pipeline?.research?b('Draft again with OpenRouter','evidence-model-write','outline'):''));
+ (modelEnabled()&&r?.pipeline?.research?b(localRuntime?'Draft again with Sol':'Draft again with OpenRouter','evidence-model-write','outline'):''));
 }
 function stageModelCards(r,only=Object.keys(MODEL_TASKS)){
  const rows=only.filter(key=>r?.pipeline?.modelDrafts?.[key]).map(key=>{
@@ -254,8 +267,8 @@ function stageModelCards(r,only=Object.keys(MODEL_TASKS)){
  return rows.length?card('Model stage suggestions','<p class="tiny">Advisory only. The approved brief, deterministic screening, and human signoffs control.</p>'+rows.join('')):'';
 }
 async function useStageModel(run,phase,req){
- const profile=modelProfile, model=modelFor(profile,phase);
- const result=await openRouterDraft({...req,key:openRouterKey,model,providers:profile?.providers??[]});
+ const profile=modelProfile, model=localRuntime?LOCAL_SOL:modelFor(profile,phase);
+ const result=localRuntime?await localSolDraft(req):await openRouterDraft({...req,key:openRouterKey,model,providers:profile?.providers??[]});
  const u=(run.modelUsage??={responses:0,input:0,output:0,models:{}});
  u.responses++;u.input+=Number.isSafeInteger(result.usage.input)?result.usage.input:0;u.output+=Number.isSafeInteger(result.usage.output)?result.usage.output:0;
  u.models[model]=(u.models[model]??0)+1;
@@ -292,7 +305,7 @@ function modelProgress(message){
 async function writeRunEvidence(project,run){
  if(evidenceWork||!modelEnabled()||run.modelUnavailable||!run.pipeline?.research)return;
  evidenceWork=run;const controller=new AbortController();modelAbort=controller;
- modelProgress('OpenRouter is drafting the cited Evidence brief…');
+ modelProgress(modelLabel()+' is drafting the cited Evidence brief…');
  let failure;
  try{
   let draft;
@@ -301,12 +314,12 @@ async function writeRunEvidence(project,run){
    draft=await generateEvidenceBrief(run,async(prompt,schema)=>{
    try{if(!reserveModelCall(run))throw Error('No remaining model calls.');return (await useStageModel(run,'evidence',{prompt,schema,signal:controller.signal})).content;}
    catch(err){failure=err.message;throw err;}
-   },graph);
+   },graph,localRuntime?LOCAL_SOL:OPENROUTER_MODEL);
    if(draft?.status!=='source-only'||!draft.reason.includes('no valid cited source'))break;
   }
   if(controller.signal.aborted||state!==project||project.designLoop!==run||!A.validRun(project,run))return;
   if(draft){if(failure&&draft.status==='source-only'){draft.reason=failure+' The cited source draft was retained.';if(/\((401|402|403|429)\)/.test(failure))run.modelUnavailable=failure;}run.evidenceBrief=draft;}
-  modelProgress(draft?.status==='model'?'Draft written by Qwen4 via OpenRouter.':draft?.status==='model-selected'?'Qwen4 selected the lead source for the cited draft.':draft?.reason||'No model draft was produced.');
+  modelProgress(draft?.status==='model'?'Draft written by '+modelLabel()+'.':draft?.status==='model-selected'?modelLabel()+' selected the lead source for the cited draft.':draft?.reason||'No model draft was produced.');
  }finally{if(evidenceWork===run)evidenceWork=null;if(modelAbort===controller)modelAbort=null;}
 }
 function homeView(){
@@ -561,7 +574,7 @@ function stageView(){
   }
   if(r?.status==='draft'&&E.canStart(state,s.id)){
    body+=`<details open><summary>Review draft r${r.rev}</summary><p class="muted">Record a different reviewer and the checks they actually performed. The app records the declaration, not identity verification.</p>`+
-   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}))+(modelEnabled()?'<p>Qwen will draft the evidence and stage suggestions during the approved run.</p>':'<p>To use Qwen4, connect your key in <strong>Model setup</strong> above. Otherwise approval starts a run without an LLM.</p>'):'')+
+   (s.id==='brief'?publicResearchNotice(automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}))+(modelEnabled()?'<p>'+modelLabel()+' will draft the evidence and stage suggestions during the approved run.</p>':(localRuntime?'<p>Connect ChatGPT above to use Sol. Otherwise the run uses deterministic checks only.</p>':'<p>To use Qwen4, connect your key in <strong>Model setup</strong> above. Otherwise approval starts a run without an LLM.</p>')):'')+
    form('approve',`<div class="row">${fld('reviewer','Reviewer','',{req:true})}${fld('evidence','Evidence or acceptance checks','',{req:true})}</div>`+(s.id==='brief'&&automaticPolicy(state,r.briefSnapshot??brief,{publicOK:true}).mode==='public'?check('publicSearch','Allow the displayed public search queries for this run'):'')+b('Approve handoff'))+'</details>';
   }else if(r?.status==='draft'){
    body+=`<p class="tiny">Draft saved. Approve ${S(prev.name)} before approving this handoff.</p>`;
@@ -688,11 +701,11 @@ function render(){
  if(tab==='requirements'&&!productRegister&&!registerError)void loadRegister();
  const next=nextWork(state,{run:A.validRun(state)?state.designLoop:null,workflow:chain(),staleReasons:currentChainRecord()?impactReasons(state,currentChainRecord()):[],track:baseline()?.briefSnapshot?.workType,execution:state.tasks?.length?reviewExecution(state):null});
  $('next-work').innerHTML='<div><p class="eyebrow">NEXT STEP · '+S(next.phase)+'</p><p>'+S(next.reason)+'</p></div>'+(next.id?act(next.label,next.target,next.id):b(next.label,next.target,'outline'));
- const setup=$('model-setup'), signature=state.id+':'+modelEnabled();
- if(setup.dataset.signature!==signature){setup.innerHTML='<details class="model-disclosure"'+(setup.querySelector('details')?.open?' open':'')+'><summary>Optional model setup · '+(modelEnabled()?'Connected':'Local mode')+'</summary>'+modelSetup()+'</details>';setup.dataset.signature=signature;}
+ const setup=$('model-setup'), signature=state.id+':'+modelEnabled()+':'+localMessage;
+ if(setup.dataset.signature!==signature){setup.innerHTML='<details class="model-disclosure"'+(localRuntime||setup.querySelector('details')?.open?' open':'')+'><summary>Optional model setup · '+(modelEnabled()?'Connected':'Local mode')+'</summary>'+modelSetup()+'</details>';setup.dataset.signature=signature;}
  $('steps').innerHTML=E.STAGES.map((s,i)=>{const st=E.stateOf(state,s.id),auto=automaticStage(state,s.id),label=st==='approved'?statusText[st]:({running:'In progress',paused:'Paused',generated:'Auto draft',blocked:'Blocked'})[auto]||statusText[st];return `<button type="button" data-act="stage" data-id="${s.id}" aria-current="${state.focus===s.id&&tab==='stage'}"><span class="stepTag" data-status="${st}">0${i+1} · ${label}</span><span>${s.name}</span></button>`;}).join('');
  $('tabs').innerHTML=views.map(([id,label])=>`<button type="button" data-act="${id}" aria-current="${id===tab}">${label}</button>`).join('');
- $('panel').innerHTML=({home:homeView,stage:stageView,loop:loopView,chain:()=>chainView(chain(),baseline(),{S,b,act,form,choose,fld,card},{model:modelEnabled(),picks:conceptPicksRun===chain()?.id?conceptPicks:[]})+workflowArtifacts(chain())+tradePanel(chain(),state.disciplineTrades,{S,b,act,form,fld,card})+workflowHistory(),studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>benchCard(state,currentBench(),baseline(),{S,b,fld,choose,form,card})+stageModelCards(A.validRun(state)?state.designLoop:null,['assess','science'])+processCard('science')+scienceView(),control:()=>changePanel(state,currentCheckpoint(),checkpointPreview,{S,b,fld,choose,form,card}),delivery:()=>pipelineCards(A.validRun(state)?state.designLoop:null,['planning'])+stageModelCards(A.validRun(state)?state.designLoop:null,['planning'])+executionPanel(reviewExecution(state),executionSelected,{S,b,act,form,fld,choose,card},state)+processCard('delivery')+deliveryView(),history:historyView,requirements:()=>registerView(productRegister,releaseEvidence,registerCriteria,{S,b,fld,choose,form,card},registerError),storage:storageView,examples:()=>recipePanel({S,act,card}),guide:guideView})[tab]();
+ $('panel').innerHTML=({home:homeView,stage:stageView,loop:loopView,chain:()=>chainView(chain(),baseline(),{S,b,act,form,choose,fld,card},{model:openRouterEnabled(),picks:conceptPicksRun===chain()?.id?conceptPicks:[]})+workflowArtifacts(chain())+tradePanel(chain(),state.disciplineTrades,{S,b,act,form,fld,card})+workflowHistory(),studio:()=>studioView(state,studioPage,studioDrawing),wiki:wikiView,evidence:evidenceView,science:()=>benchCard(state,currentBench(),baseline(),{S,b,fld,choose,form,card})+stageModelCards(A.validRun(state)?state.designLoop:null,['assess','science'])+processCard('science')+scienceView(),control:()=>changePanel(state,currentCheckpoint(),checkpointPreview,{S,b,fld,choose,form,card}),delivery:()=>pipelineCards(A.validRun(state)?state.designLoop:null,['planning'])+stageModelCards(A.validRun(state)?state.designLoop:null,['planning'])+executionPanel(reviewExecution(state),executionSelected,{S,b,act,form,fld,choose,card},state)+processCard('delivery')+deliveryView(),history:historyView,requirements:()=>registerView(productRegister,releaseEvidence,registerCriteria,{S,b,fld,choose,form,card},registerError),storage:storageView,examples:()=>recipePanel({S,act,card}),guide:guideView})[tab]();
  meshDispose?.();meshDispose=null;
  const m=$('mesh-preview');if(m&&meshPreview?.data)meshDispose=wireMeshPreview(m,meshPreview.data);
 }
@@ -749,7 +762,7 @@ function draftPrompt(){
  'Return: draft, evidence with sources, assumptions and unknowns, acceptance checks, and any blocker that needs to return to an earlier stage. Label any proposed tests as unperformed.'].join('\n\n');
 }
 $('model-setup').addEventListener('submit',e=>{
- e.preventDefault();const f=e.target,input=f.querySelector('#openrouter-key'),key=input.value.trim();input.value='';
+ e.preventDefault();if(localRuntime)return;const f=e.target,input=f.querySelector('#openrouter-key'),key=input.value.trim();input.value='';
  if(!f.elements.allowContext.checked||!validOpenRouterKey(key)){flash('Enter a valid replacement OpenRouter key and enable context sharing.',true);return;}
  try{modelProfile=sessionModelProfile(Object.fromEntries(new FormData(f)));}
  catch(err){flash(err.message,true);return;}
@@ -874,7 +887,7 @@ $('panel').addEventListener('submit',async e=>{
    if(r.status!=='setup')return;
    for(const [key] of (chainConfigs[r.lane]??[]))r.inputs[key]=v[key];
    if(isMechanical(r.lane)&&v.generate==='on'){
-    if(!modelEnabled())throw Error('Connect your OpenRouter key before requesting an AI image.');
+    if(!openRouterEnabled())throw Error('Connect your OpenRouter key before requesting an AI image.');
     conceptPending=r;
     try{
      flash('Generating one concept image from a generic prompt and the hole count.');
@@ -893,7 +906,7 @@ $('panel').addEventListener('submit',async e=>{
    markDraftReview(r,v);await show('Draft review recorded. No physical release was authorized.');return;
   }
   if(k==='chain-inspect'){
-   if(v.allow!=='on'||!modelEnabled()||!isMechanical(r.lane)||!r.image||r.log.length>1)throw Error('Choose an image and permit the single visual inspection request.');
+   if(v.allow!=='on'||!openRouterEnabled()||!isMechanical(r.lane)||!r.image||r.log.length>1)throw Error('Choose an image and permit the single visual inspection request.');
    conceptPending=r;
    try{
     const expected=expectedFeatures(r);
@@ -913,7 +926,7 @@ $('panel').addEventListener('submit',async e=>{
    try{
     let url, source;
     if(k==='chain-generate'){
-     if(v.allow!=='on'||!modelEnabled())throw Error('Connect a key and permit the single concept request.');
+     if(v.allow!=='on'||!openRouterEnabled())throw Error('Connect a key and permit the single concept request.');
      const holes=r.lane==='enclosure'?0:r.lane==='bracket'?2:plateDrawing(r.inputs,r).part.holes.length;
      flash('Generating a visual reference. No engineering dimensions are being sent.');
      url=await resizeConcept(await createConceptImage(openRouterKey,holes,fetch,r.lane,modelProfile?.providers??[]));source='OpenRouter · generated concept, not dimensional evidence';
@@ -1210,6 +1223,18 @@ document.addEventListener('click',async e=>{
   return;
  }
  switch(k){
+ case 'local-chatgpt-on':{
+  const result=await localOAuth('/api/auth/connect',{method:'POST'});
+  if(new URL(result.authorize).origin!=='https://auth.openai.com')throw Error('Unexpected authorization destination.');
+  location.assign(result.authorize);return;
+ }
+ case 'local-chatgpt-off':{
+  modelAbort?.abort();
+  const result=await localOAuth('/api/auth/disconnect',{method:'POST'});
+  await syncLocalConnection();
+  localMessage=result.revoked?'ChatGPT disconnected.':'Disconnected locally. Remote revocation was not confirmed; check ChatGPT Settings → Usage.';
+  render();break;
+ }
  case 'evidence-model-off':{openRouterKey='';connectedProject=null;modelProfile=null;modelAbort?.abort();modelProgress('OpenRouter disconnected. Existing drafts are kept.');render();break;}
  case 'evidence-model-write':{
   const run=A.validRun(state)?state.designLoop:null;if(!run?.pipeline?.research)throw Error('Run the approved research first.');const project=state;
@@ -1279,6 +1304,15 @@ $('restore-file').addEventListener('change',async e=>{
   await restoreCopy(await f.text());
  }catch(err){flash(err.message,true);}
 });
+if(localRuntime){
+ const u=new URL(location.href);
+ const outcome=u.searchParams.get('chatgpt');
+ if(outcome){
+  localMessage=({connected:'ChatGPT connected.',denied:'Authorization did not complete. Check account eligibility and try again.',expired:'The sign-in request expired.',cancelled:'Authorization was cancelled.','no-plan':'Sign-in did not grant eligible ChatGPT plan use.'})[outcome]??'';
+  u.searchParams.delete('chatgpt');history.replaceState(null,'',u);
+ }
+ await syncLocalConnection();
+}
 render();
 Promise.all([Store.load(),Store.projects()]).then(([old,list])=>{
  projectList=list;if(old&&!userChanged){
