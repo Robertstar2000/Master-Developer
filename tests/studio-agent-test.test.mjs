@@ -46,3 +46,8 @@ test('browser and CLI share the input boundary and validate the same reply JSON'
  await assert.rejects(verifyAgentText('not JSON'),/not valid JSON/);
  await assert.rejects(verifyAgentText('x'.repeat(MAX_TEST_REPLY+1)),/24 KB/);
 });
+test('opening the sample keeps the OpenRouter session in its original tab',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const app=await readFile(new URL('../dist/app.mjs',import.meta.url),'utf8');
+ assert.match(app,/<a href="\.\/agent-test\.html" target="_blank" rel="noopener">Test with Dot or Codex<\/a>/);
+});
