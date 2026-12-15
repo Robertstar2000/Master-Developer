@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#111e20">
+ <title>Dot &amp; Codex model test | Design Loop Studio</title>
+ <link rel="stylesheet" href="./style.css">
+ <script type="module" src="./studio-agent-test-page.mjs"></script>
+</head>
+<body>
+ <header><div class="frame top"><a class="brand" href="./"><span class="mark" aria-hidden="true">↻</span> Design Loop <small>STUDIO</small></a><span class="mode">SAMPLE PROJECT</span></div></header>
+ <main class="frame" style="max-width:820px">
+  <section class="card" aria-labelledby="test-title">
+   <p class="eyebrow">MODEL TESTING</p>
+   <h1 id="test-title" style="font-size:clamp(2rem,6vw,3.2rem)">Test with Dot or Codex</h1>
+   <p>Use an active Dot or Codex session as the OpenAI model. This test uses an invented desktop fixture, not your workspace. Your OpenRouter settings stay unchanged.</p>
+   <ol>
+    <li>Download the request and share it in your active Dot or Codex session.</li>
+    <li>Ask it to run the Studio model test and return the reply JSON.</li>
+    <li>Bring the reply back here to check it against Studio’s seven model tasks.</li>
+   </ol>
+   <div class="actions"><button id="request" type="button" disabled>Download test request</button><button id="copy" type="button" class="outline" disabled>Copy test request</button></div>
+   <p id="request-status" role="status"></p>
+   <details><summary>What to ask Dot or Codex</summary>
+    <p>Use this Studio model-test request. Answer each task using its prompt and schema. Return one JSON file with the original <code>format</code> and <code>requestId</code>, your <code>host</code> (<code>dot</code> or <code>codex</code>), and an <code>outputs</code> object keyed by task ID.</p>
+   </details>
+  </section>
+  <section class="card" aria-labelledby="reply-title">
+   <h2 id="reply-title">Check the reply</h2>
+   <form id="reply-form">
+    <label for="reply-file">Open reply JSON</label>
+    <input type="file" id="reply-file" accept=".json,application/json">
+    <label for="reply">Or paste reply JSON</label>
+    <textarea rows="6" id="reply" maxlength="24000" required spellcheck="false"></textarea>
+    <div class="actions"><button id="verify" type="submit">Verify reply</button><button id="receipt" class="outline" type="button" hidden>Download test receipt</button></div>
+   </form>
+   <p id="result-status" role="status"></p>
+   <ul id="results"></ul>
+   <p class="muted">The browser verifies the reply locally. It neither calls a model nor signs into your account. A passing check does not approve a design for fabrication.</p>
+  </section>
+ </main>
+ <footer class="frame"><a href="./">Back to Studio</a></footer>
+</body>
+</html>

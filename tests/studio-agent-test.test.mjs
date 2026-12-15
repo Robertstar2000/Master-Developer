@@ -39,3 +39,10 @@ test('wrong request, unsupported host, extra fields and fabricated citations do 
  r.outputs.evidence.source='MADE-UP';
  assert.equal((await verifyAgentReply(r)).evidence.status,'source-only');
 });
+test('browser and CLI share the input boundary and validate the same reply JSON',async()=>{
+ const {verifyAgentText,MAX_TEST_REPLY}=await import('../dist/studio-agent-test.mjs');
+ const reply=await setup();
+ assert.equal((await verifyAgentText(JSON.stringify(reply))).accepted,true);
+ await assert.rejects(verifyAgentText('not JSON'),/not valid JSON/);
+ await assert.rejects(verifyAgentText('x'.repeat(MAX_TEST_REPLY+1)),/24 KB/);
+});
