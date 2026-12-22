@@ -1,0 +1,8 @@
+{
+  "name": "Design Loop Studio",
+  "description": "A local-first engineering workbench powered by deterministic adapters and server-side Google AI Studio functions for evidence synthesis, stage drafting, visual inspection, and delivery review.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
